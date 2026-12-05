@@ -1,0 +1,56 @@
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, List
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables and optional .env file."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(REPO_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    APP_NAME: str = "PaperReady AI"
+    APP_VERSION: str = "0.1.0-phase1"
+    APP_ENV: str = "development"
+    DEBUG: bool = True
+    LOG_LEVEL: str = "INFO"
+    API_V1_PREFIX: str = "/api/v1"
+
+    BACKEND_HOST: str = "127.0.0.1"
+    BACKEND_PORT: int = 8000
+
+    CORS_ORIGINS: Annotated[List[str], NoDecode] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+    DATABASE_URL: str = "postgresql+psycopg://postgres:postgres@localhost:5432/paperready_ai"
+    DB_ECHO: bool = False
+
+    STORAGE_ROOT: str = str(REPO_ROOT / "storage")
+    MAX_UPLOAD_SIZE_MB: int = 25
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: str | List[str]) -> List[str]:
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()
+
+
+settings = get_settings()
