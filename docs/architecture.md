@@ -44,11 +44,12 @@ The frontend never embeds credentials or performs document parsing directly; it 
 
 ## 4. Database Architecture (`backend/app/database/`, `backend/app/models/`, `backend/migrations/`)
 
-- **Engine:** PostgreSQL (no SQLite fallback).
+- **Engine:** PostgreSQL (no SQLite fallback) with connection pooling (`pool_size`, `max_overflow`, `pool_timeout`, `pool_pre_ping=True`).
 - **ORM & Migrations:** SQLAlchemy 2.x + Alembic.
 - `database/base.py`: Declarative `Base` for all ORM models.
-- `database/session.py`: Lazy engine/sessionmaker setup and `get_db()` dependency, plus an explicit `check_database_connection()` helper for diagnostics.
-- `migrations/`: Alembic environment (`env.py`) configured to read `DATABASE_URL` from `app.core.config.settings` and target `Base.metadata`.
+- `database/session.py`: Lazy engine/sessionmaker setup, `close_database_engine()` on shutdown, `get_db()` dependency, and `check_database_connection()` diagnostic helper.
+- `models/research_document.py`: `ResearchDocument` table (`research_documents`) storing UUID primary key, sanitized `original_filename`, unique `stored_filename`, unique SHA-256 `file_hash`, `processing_status`, `extraction_status`, `document_metadata`, `extracted_content`, and UTC timestamps.
+- `migrations/`: Alembic environment (`env.py`) configured to read `DATABASE_URL` from `app.core.config.settings` (with `%` escaping for URL-encoded passwords) and initial migration `20261205_0001_create_research_documents_table.py`.
 
 ---
 

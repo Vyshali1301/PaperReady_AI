@@ -4,8 +4,8 @@
 
 PaperReady AI helps students, research scholars, and researchers evaluate their DOCX research manuscripts against official conference requirements before submission.
 
-> **Current Implementation Status:** **Phase 1 — Project Foundation & Architecture**
-> Only the foundational project skeleton, FastAPI backend shell, PostgreSQL/Alembic configuration, React + TypeScript + Vite + Tailwind frontend shell, and documentation are implemented. None of the eight analysis modules are implemented yet.
+> **Current Implementation Status:** **Phase 2 — Backend, Database & Document Intelligence**
+> Phase 1 (foundation) and Phase 2 (PostgreSQL `ResearchDocument` model, Alembic initial migration, secure DOCX upload validation, DOCX text/metadata extraction, and Document REST APIs) are implemented. Analysis modules (Phases 3–5) and frontend upload integration (Phase 6) are not yet implemented.
 
 ---
 
@@ -95,13 +95,58 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 3) PostgreSQL Setup
+### 3) PostgreSQL Setup & Migrations
 
-Create a PostgreSQL database (for example `paperready_ai`) and ensure `DATABASE_URL` in `.env` matches your credentials:
+Create a PostgreSQL database (`paperready_ai`) and ensure `DATABASE_URL` in `.env` matches your credentials:
 
 ```text
-DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/paperready_ai
+DATABASE_URL=postgresql+psycopg://<user>:<password>@localhost:5432/paperready_ai
 ```
+
+Apply Alembic migrations from `backend/`:
+
+```bash
+cd backend
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m alembic current
+```
+
+## 8. Document API Usage (Illustrative Examples)
+
+> **Note:** The JSON payloads below are **illustrative examples** showing the expected schema, not live output from a specific run.
+
+- `POST /api/v1/documents/upload` — Upload a `.docx` file (`multipart/form-data` field `file`)
+- `GET /api/v1/documents?skip=0&limit=20` — List uploaded documents (metadata/status only)
+- `GET /api/v1/documents/{document_id}` — Get document metadata and processing status
+- `GET /api/v1/documents/{document_id}/content` — Get extracted paragraphs, headings, tables, structural counts, warnings, and limitations
+- `DELETE /api/v1/documents/{document_id}` — Delete document record and stored file
+
+Illustrative `POST /api/v1/documents/upload` response (`201 Created`):
+
+```json
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "original_filename": "example_paper.docx",
+  "file_extension": ".docx",
+  "file_size": 42150,
+  "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "file_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "upload_timestamp": "2026-12-05T12:00:00Z",
+  "processing_status": "EXTRACTED",
+  "extraction_status": "COMPLETED",
+  "document_metadata": {
+    "original_filename": "example_paper.docx",
+    "file_size": 42150,
+    "title": "Sample Paper Title",
+    "author": "A. Researcher"
+  },
+  "error_message": null
+}
+```
+
+### Known Phase 2 Limitations
+- DOCX XML extraction does not perform visual rendering; exact page counts, margins, and line wrapping are not verified in Phase 2.
+- Complex embedded objects (equations, vector drawings, content controls) may not be fully represented as plain text.
 
 ### 4) Frontend Setup
 

@@ -1,9 +1,19 @@
 """ORM models package.
 
-Domain tables (manuscripts, analysis jobs, findings, conference profiles)
-will be defined in Phase 2 and registered with Alembic via Base.metadata.
+All SQLAlchemy models must be imported here so Alembic's target_metadata
+discovers them automatically.
 """
 
 from app.database.base import Base
+from app.models.research_document import (
+    ExtractionStatus,
+    ProcessingStatus,
+    ResearchDocument,
+)
 
-__all__ = ["Base"]
+__all__ = [
+    "Base",
+    "ExtractionStatus",
+    "ProcessingStatus",
+    "ResearchDocument",
+]

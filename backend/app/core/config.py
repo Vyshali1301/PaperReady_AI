@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "PaperReady AI"
-    APP_VERSION: str = "0.1.0-phase1"
+    APP_VERSION: str = "0.2.0-phase2"
     APP_ENV: str = "development"
     DEBUG: bool = True
     LOG_LEVEL: str = "INFO"
@@ -35,9 +35,14 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = "postgresql+psycopg://postgres:postgres@localhost:5432/paperready_ai"
     DB_ECHO: bool = False
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_TIMEOUT: int = 30
 
     STORAGE_ROOT: str = str(REPO_ROOT / "storage")
     MAX_UPLOAD_SIZE_MB: int = 25
+    MAX_DOCX_UNCOMPRESSED_SIZE_MB: int = 100
+    MAX_DOCX_ARCHIVE_FILES: int = 500
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod

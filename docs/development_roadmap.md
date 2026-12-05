@@ -4,7 +4,7 @@ This document defines the agreed seven-phase development plan for PaperReady AI.
 
 ---
 
-## Phase 1: Project Foundation and Architecture *(Current Phase)*
+## Phase 1: Project Foundation and Architecture *(Completed)*
 
 - Establish the modular monolithic repository structure (`frontend/`, `backend/`, `storage/`, `research/`, `docs/`).
 - Set up FastAPI with environment-based configuration, CORS, logging, error handling, `/health`, and `/api/v1`.
@@ -13,11 +13,12 @@ This document defines the agreed seven-phase development plan for PaperReady AI.
 - Write initial architecture, roadmap, and setup documentation.
 - Verify frontend build, backend startup, `/health`, and initial unit tests.
 
-## Phase 2: Backend, Database and Document Intelligence
+## Phase 2: Backend, Database and Document Intelligence *(Current Phase)*
 
-- Define core PostgreSQL ORM models and initial Alembic migrations (projects/submissions, uploaded files, analysis jobs, findings).
-- Implement secure DOCX upload endpoint (size/type validation, safe filename handling, no execution of document contents).
-- Build `modules/document/` to parse DOCX structure, paragraphs, headings, styles, tables, embedded images, and metadata into a canonical representation.
+- Define `ResearchDocument` PostgreSQL ORM model and initial Alembic migration (`20261205_0001`).
+- Implement secure DOCX upload validation (extension, MIME, size limit, empty rejection, ZIP-bomb/path-traversal checks, SHA-256 duplicate detection, safe UUID storage).
+- Build `modules/document/` (`validator.py`, `extractor.py`) to extract metadata, paragraphs, headings, tables, ordered blocks, structural counts, warnings, and explicit limitations.
+- Expose Document REST APIs (`POST /api/v1/documents/upload`, `GET /api/v1/documents`, `GET /api/v1/documents/{id}`, `GET /api/v1/documents/{id}/content`, `DELETE /api/v1/documents/{id}`).
 
 ## Phase 3: Research Paper Intelligence
 

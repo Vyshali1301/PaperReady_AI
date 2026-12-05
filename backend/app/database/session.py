@@ -23,9 +23,21 @@ def get_engine() -> Engine:
             settings.DATABASE_URL,
             echo=settings.DB_ECHO,
             pool_pre_ping=True,
+            pool_size=settings.DB_POOL_SIZE,
+            max_overflow=settings.DB_MAX_OVERFLOW,
+            pool_timeout=settings.DB_POOL_TIMEOUT,
             connect_args={"connect_timeout": 2},
         )
     return _engine
+
+
+def close_database_engine() -> None:
+    """Dispose the SQLAlchemy engine connection pool cleanly."""
+    global _engine, _SessionLocal
+    if _engine is not None:
+        _engine.dispose()
+        _engine = None
+    _SessionLocal = None
 
 
 def get_session_factory() -> sessionmaker[Session]:
