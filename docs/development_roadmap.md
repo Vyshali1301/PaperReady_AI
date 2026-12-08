@@ -13,24 +13,23 @@ This document defines the agreed seven-phase development plan for PaperReady AI.
 - Write initial architecture, roadmap, and setup documentation.
 - Verify frontend build, backend startup, `/health`, and initial unit tests.
 
-## Phase 2: Backend, Database and Document Intelligence *(Current Phase)*
+## Phase 2: Backend, Database and Document Intelligence *(Completed)*
 
 - Define `ResearchDocument` PostgreSQL ORM model and initial Alembic migration (`20261205_0001`).
 - Implement secure DOCX upload validation (extension, MIME, size limit, empty rejection, ZIP-bomb/path-traversal checks, SHA-256 duplicate detection, safe UUID storage).
 - Build `modules/document/` (`validator.py`, `extractor.py`) to extract metadata, paragraphs, headings, tables, ordered blocks, structural counts, warnings, and explicit limitations.
 - Expose Document REST APIs (`POST /api/v1/documents/upload`, `GET /api/v1/documents`, `GET /api/v1/documents/{id}`, `GET /api/v1/documents/{id}/content`, `DELETE /api/v1/documents/{id}`).
 
-## Phase 3: Research Paper Intelligence
+## Phase 3: Research Paper Intelligence *(Current Phase)*
 
+- Implement `DocumentAnalysis` PostgreSQL ORM model and Alembic migration (`20261207_0002`).
 - Implement manuscript-side analysis modules:
-  - `modules/formatting/` (Document and Formatting Analysis)
-  - `modules/figures_tables/` (Figure and Table Cross-reference Analysis)
-  - `modules/citations/` (Citation and Reference Verification)
-  - `modules/structure/` (Paper Structure Analysis)
-  - `modules/ai_writing/` (AI-Writing Risk Analysis)
-  - `modules/image_analysis/` (Figure and Image Intelligence)
-  - `modules/nlp/` (Shared NLP utilities)
-- Add unit and benchmark tests for each module with explicit `PASS` / `WARNING` / `ISSUE` / `UNKNOWN` states.
+  - `modules/structure/` (Paper Structure & Section Content Analysis)
+  - `modules/figures_tables/` (Figure/Table Extraction & Cross-Reference Verification)
+  - `modules/citations/` (In-Text Citation Extraction, Reference-List Verification, optional Crossref verification)
+  - `modules/ai_writing/` (Explainable AI-Writing Risk Indicators — not proof of AI authorship)
+  - `modules/nlp/` (Shared deterministic text utilities)
+- Expose `/api/v1/documents/{document_id}/analyze` and sub-resource analysis endpoints with standardized `PASS` / `WARNING` / `ISSUE` / `UNKNOWN` findings.
 
 ## Phase 4: Conference Requirement Intelligence
 

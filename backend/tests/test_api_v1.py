@@ -12,4 +12,5 @@ def test_system_status_endpoint_returns_eight_modules() -> None:
     assert payload["application"] == "PaperReady AI"
     assert payload["database_engine"] == "postgresql"
     assert len(payload["modules"]) == 8
-    assert all(module["status"] == "planned" for module in payload["modules"])
+    valid_statuses = {"planned", "in_progress", "implemented"}
+    assert all(module["status"] in valid_statuses for module in payload["modules"])

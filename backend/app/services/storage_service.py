@@ -32,6 +32,13 @@ class StorageService:
         target_path.write_bytes(raw_bytes)
         return stored_filename
 
+    def read_original_bytes(self, stored_filename: str) -> bytes | None:
+        """Read stored original DOCX bytes safely, or return None if unavailable."""
+        target_path = self._resolve_original_path(stored_filename)
+        if target_path.exists() and target_path.is_file():
+            return target_path.read_bytes()
+        return None
+
     def delete_original(self, stored_filename: str) -> None:
         """Delete a stored original file if it exists."""
         target_path = self._resolve_original_path(stored_filename)

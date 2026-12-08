@@ -5,6 +5,7 @@ from typing import Any
 
 from docx import Document
 
+from app.models.document_analysis import DocumentAnalysis
 from app.models.research_document import ResearchDocument
 
 
@@ -61,36 +62,60 @@ class FakeResult:
 
 
 class InMemoryDocumentSession:
-    """In-memory DB session stub for unit-testing document API routes without SQLite."""
+    """In-memory DB session stub for unit-testing document & analysis API routes without SQLite."""
 
     def __init__(self) -> None:
         self.docs: dict[uuid.UUID, ResearchDocument] = {}
+        self.analyses: dict[uuid.UUID, DocumentAnalysis] = {}
 
-    def add(self, obj: ResearchDocument) -> None:
+    def add(self, obj: Any) -> None:
         now = datetime.now(timezone.utc)
-        if obj.upload_timestamp is None:
-            obj.upload_timestamp = now
-        if obj.created_at is None:
+        if getattr(obj, "created_at", None) is None:
             obj.created_at = now
         obj.updated_at = now
-        self.docs[obj.id] = obj
+        if isinstance(obj, ResearchDocument):
+            if obj.upload_timestamp is None:
+                obj.upload_timestamp = now
+            self.docs[obj.id] = obj
+        elif isinstance(obj, DocumentAnalysis):
+            self.analyses[obj.id] = obj
 
     def commit(self) -> None:
         now = datetime.now(timezone.utc)
         for doc in self.docs.values():
             doc.updated_at = now
+        for analysis in self.analyses.values():
+            analysis.updated_at = now
 
-    def refresh(self, _obj: ResearchDocument) -> None:
+    def refresh(self, _obj: Any) -> None:
         return None
 
     def rollback(self) -> None:
         return None
 
-    def delete(self, obj: ResearchDocument) -> None:
-        self.docs.pop(obj.id, None)
+    def delete(self, obj: Any) -> None:
+        if isinstance(obj, ResearchDocument):
+            self.docs.pop(obj.id, None)
+            for aid in [k for k, v in self.analyses.items() if v.document_id == obj.id]:
+                self.analyses.pop(aid, None)
+        elif isinstance(obj, DocumentAnalysis):
+            self.analyses.pop(obj.id, None)
 
     def execute(self, statement: Any) -> FakeResult:
         sql_str = str(statement)
+        if "FROM document_analyses" in sql_str:
+            params = statement.compile().params
+            doc_id = params.get("document_id_1")
+            matches = [
+                a for a in self.analyses.values()
+                if (doc_id is None or a.document_id == doc_id)
+            ]
+            if "document_analyses.status =" in sql_str:
+                status_val = params.get("status_1")
+                matches = [a for a in matches if a.status == status_val]
+            matches.sort(key=lambda a: a.created_at, reverse=True)
+            return FakeResult(matches)
+
         if "count(" in sql_str.lower():
             return FakeResult([len(self.docs)])
 

@@ -5,6 +5,7 @@ discovers them automatically.
 """
 
 from app.database.base import Base
+from app.models.document_analysis import AnalysisStatus, DocumentAnalysis
 from app.models.research_document import (
     ExtractionStatus,
     ProcessingStatus,
@@ -12,7 +13,9 @@ from app.models.research_document import (
 )
 
 __all__ = [
+    "AnalysisStatus",
     "Base",
+    "DocumentAnalysis",
     "ExtractionStatus",
     "ProcessingStatus",
     "ResearchDocument",

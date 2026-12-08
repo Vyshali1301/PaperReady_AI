@@ -4,8 +4,8 @@
 
 PaperReady AI helps students, research scholars, and researchers evaluate their DOCX research manuscripts against official conference requirements before submission.
 
-> **Current Implementation Status:** **Phase 2 — Backend, Database & Document Intelligence**
-> Phase 1 (foundation) and Phase 2 (PostgreSQL `ResearchDocument` model, Alembic initial migration, secure DOCX upload validation, DOCX text/metadata extraction, and Document REST APIs) are implemented. Analysis modules (Phases 3–5) and frontend upload integration (Phase 6) are not yet implemented.
+> **Current Implementation Status:** **Phase 3 — Research Paper Intelligence**
+> Phases 1–3 are implemented: foundation, PostgreSQL models & Alembic migrations (`20261205_0001`, `20261207_0002`), secure DOCX upload/extraction, and manuscript-side intelligence modules (Structure, Section Content, Figures/Tables, Cross-References, Citations & References with optional Crossref verification, and explainable AI-Writing Risk indicators). Phases 4–7 (Conference Requirement Intelligence, Compliance/Readiness Scoring, Full Frontend UI, and Evaluation) are not yet implemented.
 
 ---
 
@@ -120,6 +120,16 @@ cd backend
 - `GET /api/v1/documents/{document_id}` — Get document metadata and processing status
 - `GET /api/v1/documents/{document_id}/content` — Get extracted paragraphs, headings, tables, structural counts, warnings, and limitations
 - `DELETE /api/v1/documents/{document_id}` — Delete document record and stored file
+
+### Phase 3 Analysis Endpoints
+- `POST /api/v1/documents/{document_id}/analyze` — Run Phase 3 analysis (Structure, Sections, Figures/Tables, Cross-References, Citations/References, Writing-Risk Indicators)
+- `GET /api/v1/documents/{document_id}/analysis` — Retrieve latest complete analysis & standardized findings
+- `GET /api/v1/documents/{document_id}/analysis/status` — Retrieve analysis status & timestamps
+- `GET /api/v1/documents/{document_id}/analysis/sections` — Retrieve structure & section-level analysis
+- `GET /api/v1/documents/{document_id}/analysis/figures-tables` — Retrieve figure & table extraction results
+- `GET /api/v1/documents/{document_id}/analysis/cross-references` — Retrieve cross-reference verification findings
+- `GET /api/v1/documents/{document_id}/analysis/citations` — Retrieve citation & reference-list verification
+- `GET /api/v1/documents/{document_id}/analysis/writing-risk` — Retrieve explainable AI-writing risk indicators (*not proof of AI authorship*)
 
 Illustrative `POST /api/v1/documents/upload` response (`201 Created`):
 

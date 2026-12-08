@@ -19,7 +19,8 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "PaperReady AI"
-    APP_VERSION: str = "0.2.0-phase2"
+    APP_VERSION: str = "0.3.0-phase3"
+    ANALYSIS_VERSION: str = "phase3-v1"
     APP_ENV: str = "development"
     DEBUG: bool = True
     LOG_LEVEL: str = "INFO"
@@ -43,6 +44,11 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_MB: int = 25
     MAX_DOCX_UNCOMPRESSED_SIZE_MB: int = 100
     MAX_DOCX_ARCHIVE_FILES: int = 500
+
+    CROSSREF_ENABLED: bool = False
+    CROSSREF_BASE_URL: str = "https://api.crossref.org"
+    CROSSREF_MAILTO: str | None = None
+    CROSSREF_TIMEOUT_SECONDS: float = 5.0
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
