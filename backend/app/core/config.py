@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "PaperReady AI"
-    APP_VERSION: str = "0.3.0-phase3"
+    APP_VERSION: str = "0.4.0-phase4"
     ANALYSIS_VERSION: str = "phase3-v1"
     APP_ENV: str = "development"
     DEBUG: bool = True
@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     CROSSREF_BASE_URL: str = "https://api.crossref.org"
     CROSSREF_MAILTO: str | None = None
     CROSSREF_TIMEOUT_SECONDS: float = 5.0
+
+    CONFERENCE_FETCH_TIMEOUT_SECONDS: float = 10.0
+    CONFERENCE_MAX_RESPONSE_BYTES: int = 2 * 1024 * 1024
+    CONFERENCE_MAX_REDIRECTS: int = 3
+    CONFERENCE_MAX_PAGES_PER_RUN: int = 6
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod

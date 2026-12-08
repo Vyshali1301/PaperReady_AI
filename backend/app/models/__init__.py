@@ -5,6 +5,17 @@ discovers them automatically.
 """
 
 from app.database.base import Base
+from app.models.conference import (
+    Conference,
+    ConferenceEdition,
+    ConferenceEvidence,
+    ConferenceExtractionRun,
+    ConferenceRequirement,
+    ConferenceSource,
+    ExtractionRunStatus,
+    SourceFetchStatus,
+    VerificationStatus,
+)
 from app.models.document_analysis import AnalysisStatus, DocumentAnalysis
 from app.models.research_document import (
     ExtractionStatus,
@@ -15,8 +26,17 @@ from app.models.research_document import (
 __all__ = [
     "AnalysisStatus",
     "Base",
+    "Conference",
+    "ConferenceEdition",
+    "ConferenceEvidence",
+    "ConferenceExtractionRun",
+    "ConferenceRequirement",
+    "ConferenceSource",
     "DocumentAnalysis",
+    "ExtractionRunStatus",
     "ExtractionStatus",
     "ProcessingStatus",
     "ResearchDocument",
+    "SourceFetchStatus",
+    "VerificationStatus",
 ]

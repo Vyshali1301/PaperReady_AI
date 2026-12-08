@@ -20,7 +20,7 @@ This document defines the agreed seven-phase development plan for PaperReady AI.
 - Build `modules/document/` (`validator.py`, `extractor.py`) to extract metadata, paragraphs, headings, tables, ordered blocks, structural counts, warnings, and explicit limitations.
 - Expose Document REST APIs (`POST /api/v1/documents/upload`, `GET /api/v1/documents`, `GET /api/v1/documents/{id}`, `GET /api/v1/documents/{id}/content`, `DELETE /api/v1/documents/{id}`).
 
-## Phase 3: Research Paper Intelligence *(Current Phase)*
+## Phase 3: Research Paper Intelligence *(Completed)*
 
 - Implement `DocumentAnalysis` PostgreSQL ORM model and Alembic migration (`20261207_0002`).
 - Implement manuscript-side analysis modules:
@@ -31,11 +31,12 @@ This document defines the agreed seven-phase development plan for PaperReady AI.
   - `modules/nlp/` (Shared deterministic text utilities)
 - Expose `/api/v1/documents/{document_id}/analyze` and sub-resource analysis endpoints with standardized `PASS` / `WARNING` / `ISSUE` / `UNKNOWN` findings.
 
-## Phase 4: Conference Requirement Intelligence
+## Phase 4: Conference Requirement Intelligence *(Current Phase)*
 
-- Implement `modules/conference/` to safely fetch and parse official conference websites, CFPs, and author-guidelines URLs.
-- Extract verifiable constraints (page limits, template format, double-blind/anonymization rules, deadline/section rules) with source URL/quote provenance.
-- Explicitly mark unverified or ambiguous rules as `UNKNOWN` rather than inventing requirements.
+- Implement `conferences`, `conference_editions`, `conference_sources`, `conference_extraction_runs`, `conference_requirements` (with `value_fingerprint` partial unique index), and `conference_evidence` tables (`20261208_0003`).
+- Implement SSRF-hardened URL validation & pinned-IP `httpx` fetcher (`url_security.py`, `fetcher.py` with `trust_env=False`, TLS SNI/hostname checks, and per-hop redirect validation).
+- Implement deterministic HTML parser, deadline/timezone/expiry extractor, formatting extractor, submission extractor, conflict detection, and safe refresh history.
+- Expose `/api/v1/conferences` CRUD, extraction, requirements, sources, and summary endpoints.
 
 ## Phase 5: Compliance and Recommendation Engine
 

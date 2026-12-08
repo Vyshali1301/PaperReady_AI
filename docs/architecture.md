@@ -50,7 +50,8 @@ The frontend never embeds credentials or performs document parsing directly; it 
 - `database/session.py`: Lazy engine/sessionmaker setup, `close_database_engine()` on shutdown, `get_db()` dependency, and `check_database_connection()` diagnostic helper.
 - `models/research_document.py`: `ResearchDocument` table (`research_documents`) storing UUID primary key, sanitized `original_filename`, unique `stored_filename`, unique SHA-256 `file_hash`, `processing_status`, `extraction_status`, `document_metadata`, `extracted_content`, and UTC timestamps.
 - `models/document_analysis.py`: `DocumentAnalysis` table (`document_analyses`) storing Phase 3 module outputs (`structure_result`, `section_result`, `figures_tables_result`, `cross_reference_result`, `citations_result`, `references_result`, `writing_risk_result`), standardized `findings`, status (`PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`), and timestamps.
-- `migrations/`: Alembic environment (`env.py`) configured to read `DATABASE_URL` from `app.core.config.settings` (with `%` escaping for URL-encoded passwords) and migrations `20261205_0001` + `20261207_0002`.
+- `models/conference.py`: Six Phase 4 tables (`conferences`, `conference_editions`, `conference_sources`, `conference_extraction_runs`, `conference_requirements` with partial unique index `uq_conf_req_current_value`, and `conference_evidence`).
+- `migrations/`: Alembic environment (`env.py`) configured to read `DATABASE_URL` from `app.core.config.settings` (with `%` escaping for URL-encoded passwords) and migrations `20261205_0001`, `20261207_0002`, and `20261208_0003`.
 
 ---
 

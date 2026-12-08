@@ -4,8 +4,8 @@
 
 PaperReady AI helps students, research scholars, and researchers evaluate their DOCX research manuscripts against official conference requirements before submission.
 
-> **Current Implementation Status:** **Phase 3 — Research Paper Intelligence**
-> Phases 1–3 are implemented: foundation, PostgreSQL models & Alembic migrations (`20261205_0001`, `20261207_0002`), secure DOCX upload/extraction, and manuscript-side intelligence modules (Structure, Section Content, Figures/Tables, Cross-References, Citations & References with optional Crossref verification, and explainable AI-Writing Risk indicators). Phases 4–7 (Conference Requirement Intelligence, Compliance/Readiness Scoring, Full Frontend UI, and Evaluation) are not yet implemented.
+> **Current Implementation Status:** **Phase 4 — Conference Requirement Intelligence**
+> Phases 1–4 are implemented: foundation, PostgreSQL models & Alembic migrations (`20261205_0001`, `20261207_0002`, `20261208_0003`), secure DOCX upload/extraction, manuscript-side intelligence modules, and SSRF-hardened Conference Requirement Intelligence (conference/edition profiles, deadline/formatting/submission extraction, evidence tracking, conflict detection, and safe refresh history). Phases 5–7 (Compliance/Readiness Engine, Full Frontend UI, and Evaluation) are not yet implemented.
 
 ---
 
@@ -130,6 +130,14 @@ cd backend
 - `GET /api/v1/documents/{document_id}/analysis/cross-references` — Retrieve cross-reference verification findings
 - `GET /api/v1/documents/{document_id}/analysis/citations` — Retrieve citation & reference-list verification
 - `GET /api/v1/documents/{document_id}/analysis/writing-risk` — Retrieve explainable AI-writing risk indicators (*not proof of AI authorship*)
+
+### Phase 4 Conference Requirement Intelligence Endpoints
+- `POST /api/v1/conferences`, `GET /api/v1/conferences`, `GET/PATCH/DELETE /api/v1/conferences/{conference_id}`
+- `POST /api/v1/conferences/{conference_id}/editions`, `GET /api/v1/conferences/{conference_id}/editions/{edition_id}`
+- `POST /api/v1/conferences/{conference_id}/editions/{edition_id}/extract` — Safely fetch official pages & extract evidence-backed requirements
+- `GET /api/v1/conferences/{conference_id}/editions/{edition_id}/extractions` — Extraction run history & refresh diffs
+- `GET /api/v1/conferences/{conference_id}/editions/{edition_id}/requirements` (supports `?category=`, `?status=`, `?include_history=`) & `/{requirement_id}`
+- `GET /api/v1/conferences/{conference_id}/editions/{edition_id}/sources` & `/summary`
 
 Illustrative `POST /api/v1/documents/upload` response (`201 Created`):
 

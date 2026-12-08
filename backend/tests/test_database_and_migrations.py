@@ -18,6 +18,15 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 def test_research_document_model_is_registered_on_metadata() -> None:
     assert "research_documents" in Base.metadata.tables
     assert "document_analyses" in Base.metadata.tables
+    for tbl in (
+        "conferences",
+        "conference_editions",
+        "conference_sources",
+        "conference_extraction_runs",
+        "conference_requirements",
+        "conference_evidence",
+    ):
+        assert tbl in Base.metadata.tables
     doc = ResearchDocument(
         original_filename="paper.docx",
         stored_filename="uuid.docx",
@@ -37,7 +46,7 @@ def test_alembic_initial_migration_loads_and_has_single_head() -> None:
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
-    assert heads == ["20261207_0002"]
+    assert heads == ["20261208_0003"]
 
 
 def test_postgresql_live_connection_if_available() -> None:

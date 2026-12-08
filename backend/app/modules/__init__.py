@@ -54,7 +54,7 @@ PLANNED_MODULES: List[Dict[str, str]] = [
         "id": "conference",
         "name": "Conference Requirement Intelligence",
         "package": "app.modules.conference",
-        "status": "planned",
+        "status": "implemented",
         "description": "Extraction of verifiable submission rules from official CFP/guidelines URLs.",
     },
     {
