@@ -4,8 +4,8 @@
 
 PaperReady AI helps students, research scholars, and researchers evaluate their DOCX research manuscripts against official conference requirements before submission.
 
-> **Current Implementation Status:** **Phase 4 — Conference Requirement Intelligence**
-> Phases 1–4 are implemented: foundation, PostgreSQL models & Alembic migrations (`20261205_0001`, `20261207_0002`, `20261208_0003`), secure DOCX upload/extraction, manuscript-side intelligence modules, and SSRF-hardened Conference Requirement Intelligence (conference/edition profiles, deadline/formatting/submission extraction, evidence tracking, conflict detection, and safe refresh history). Phases 5–7 (Compliance/Readiness Engine, Full Frontend UI, and Evaluation) are not yet implemented.
+> **Current Implementation Status:** **Phase 5 — Compliance and Recommendation Engine**
+> Phases 1–5 are implemented: foundation, PostgreSQL models & Alembic migrations (`20261205_0001` through `20261209_0004`), secure DOCX upload/extraction, manuscript-side intelligence modules, SSRF-hardened Conference Requirement Intelligence, and the deterministic Compliance & Publication Readiness Engine (`phase5-v1`). Phases 6–7 (Full Frontend Integration and Research Evaluation) are not yet implemented.
 
 ---
 
@@ -138,6 +138,13 @@ cd backend
 - `GET /api/v1/conferences/{conference_id}/editions/{edition_id}/extractions` — Extraction run history & refresh diffs
 - `GET /api/v1/conferences/{conference_id}/editions/{edition_id}/requirements` (supports `?category=`, `?status=`, `?include_history=`) & `/{requirement_id}`
 - `GET /api/v1/conferences/{conference_id}/editions/{edition_id}/sources` & `/summary`
+
+### Phase 5 Compliance & Readiness Endpoints
+- `POST /api/v1/compliance/assessments` — Run deterministic compliance, recommendation, and readiness evaluation (`phase5-v1`)
+- `GET /api/v1/compliance/assessments` — List assessments (`skip`, `limit`, `?document_id=`, `?edition_id=`)
+- `GET /api/v1/compliance/assessments/compare?baseline_id=...&target_id=...` — Compare two historical assessment snapshots
+- `GET /api/v1/compliance/assessments/{assessment_id}` — Retrieve full assessment details
+- `GET /api/v1/compliance/assessments/{assessment_id}/findings` (`?status=`, `?category=`), `/recommendations` (`?priority=`), `/readiness`, `/evidence`, `/report`
 
 Illustrative `POST /api/v1/documents/upload` response (`201 Created`):
 

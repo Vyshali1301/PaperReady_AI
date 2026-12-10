@@ -61,7 +61,7 @@ PLANNED_MODULES: List[Dict[str, str]] = [
         "id": "recommendations",
         "name": "Publication Readiness and Recommendation Engine",
         "package": "app.modules.compliance / app.modules.recommendations",
-        "status": "planned",
+        "status": "implemented",
         "description": "Evidence-based compliance comparison and prioritized improvement guidance.",
     },
 ]

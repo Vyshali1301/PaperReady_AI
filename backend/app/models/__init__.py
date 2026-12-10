@@ -5,6 +5,16 @@ discovers them automatically.
 """
 
 from app.database.base import Base
+from app.models.compliance import (
+    AssessmentEvidence,
+    AssessmentRunStatus,
+    ComplianceAssessment,
+    ComplianceFinding,
+    ComplianceStatus,
+    ReadinessAssessment,
+    ReadinessCategory,
+    Recommendation,
+)
 from app.models.conference import (
     Conference,
     ConferenceEdition,
@@ -25,7 +35,12 @@ from app.models.research_document import (
 
 __all__ = [
     "AnalysisStatus",
+    "AssessmentEvidence",
+    "AssessmentRunStatus",
     "Base",
+    "ComplianceAssessment",
+    "ComplianceFinding",
+    "ComplianceStatus",
     "Conference",
     "ConferenceEdition",
     "ConferenceEvidence",
@@ -36,6 +51,9 @@ __all__ = [
     "ExtractionRunStatus",
     "ExtractionStatus",
     "ProcessingStatus",
+    "ReadinessAssessment",
+    "ReadinessCategory",
+    "Recommendation",
     "ResearchDocument",
     "SourceFetchStatus",
     "VerificationStatus",

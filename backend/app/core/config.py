@@ -19,8 +19,9 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "PaperReady AI"
-    APP_VERSION: str = "0.4.0-phase4"
+    APP_VERSION: str = "0.5.0-phase5"
     ANALYSIS_VERSION: str = "phase3-v1"
+    COMPLIANCE_RULE_VERSION: str = "phase5-v1"
     APP_ENV: str = "development"
     DEBUG: bool = True
     LOG_LEVEL: str = "INFO"

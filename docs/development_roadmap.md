@@ -31,18 +31,19 @@ This document defines the agreed seven-phase development plan for PaperReady AI.
   - `modules/nlp/` (Shared deterministic text utilities)
 - Expose `/api/v1/documents/{document_id}/analyze` and sub-resource analysis endpoints with standardized `PASS` / `WARNING` / `ISSUE` / `UNKNOWN` findings.
 
-## Phase 4: Conference Requirement Intelligence *(Current Phase)*
+## Phase 4: Conference Requirement Intelligence *(Completed)*
 
 - Implement `conferences`, `conference_editions`, `conference_sources`, `conference_extraction_runs`, `conference_requirements` (with `value_fingerprint` partial unique index), and `conference_evidence` tables (`20261208_0003`).
 - Implement SSRF-hardened URL validation & pinned-IP `httpx` fetcher (`url_security.py`, `fetcher.py` with `trust_env=False`, TLS SNI/hostname checks, and per-hop redirect validation).
 - Implement deterministic HTML parser, deadline/timezone/expiry extractor, formatting extractor, submission extractor, conflict detection, and safe refresh history.
 - Expose `/api/v1/conferences` CRUD, extraction, requirements, sources, and summary endpoints.
 
-## Phase 5: Compliance and Recommendation Engine
+## Phase 5: Compliance and Recommendation Engine *(Current Phase)*
 
-- Implement `modules/compliance/` to compare manuscript findings against extracted conference requirements.
-- Implement `modules/recommendations/` (Publication Readiness and Recommendation Engine) to produce evidence-based, prioritized, actionable guidance without arbitrary readiness percentages.
-- Persist structured reports and support report export.
+- Implement `compliance_assessments`, `compliance_findings`, `assessment_evidence`, `recommendations`, and `readiness_assessments` tables (`20261209_0004`) with immutable requirement snapshots.
+- Implement `modules/compliance/` (`normalizer.py`, `matcher.py`, `rules.py` `phase5-v1`, `engine.py`, `readiness.py`, `report_builder.py`) and `modules/recommendations/` (`engine.py`).
+- Evaluate supported rules deterministically (`PASS`, `ISSUE`, `WARNING`, `UNKNOWN`, `NOT_APPLICABLE`) and compute categorical readiness (`NOT_READY`, `NEEDS_REVIEW`, `READY_WITH_LIMITATIONS`, `READY`).
+- Expose `/api/v1/compliance/assessments` CRUD, comparison, findings, recommendations, readiness, evidence, and report endpoints.
 
 ## Phase 6: Frontend Integration and Advanced Features
 
