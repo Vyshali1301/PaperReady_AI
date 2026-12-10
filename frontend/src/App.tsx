@@ -1,15 +1,41 @@
-import { useState } from "react";
-import { Navbar } from "./components/Navbar";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AppLayout } from "./components/layout/AppLayout";
+import { AssessmentComparePage } from "./pages/AssessmentComparePage";
+import { AssessmentResultsPage } from "./pages/AssessmentResultsPage";
+import { AssessmentsHistoryPage } from "./pages/AssessmentsHistoryPage";
+import { ConferenceDetailPage } from "./pages/ConferenceDetailPage";
+import { ConferencesPage } from "./pages/ConferencesPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { NewAssessmentPage } from "./pages/NewAssessmentPage";
+import { PaperAnalysisPage } from "./pages/PaperAnalysisPage";
+import { PapersPage } from "./pages/PapersPage";
+import { ReportPage } from "./pages/ReportPage";
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/papers" element={<PapersPage />} />
+        <Route path="/papers/:documentId" element={<PaperAnalysisPage />} />
+        <Route path="/conferences" element={<ConferencesPage />} />
+        <Route path="/conferences/:conferenceId" element={<ConferenceDetailPage />} />
+        <Route path="/assessments" element={<AssessmentsHistoryPage />} />
+        <Route path="/assessments/new" element={<NewAssessmentPage />} />
+        <Route path="/assessments/compare" element={<AssessmentComparePage />} />
+        <Route path="/assessments/:assessmentId" element={<AssessmentResultsPage />} />
+        <Route path="/assessments/:assessmentId/report" element={<ReportPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<"overview" | "architecture">("overview");
-
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <Navbar activeTab={activeTab} onSelectTab={setActiveTab} />
-      <DashboardPage activeTab={activeTab} />
-    </div>
+    <BrowserRouter>
+      <AppRoutes />
+    </BrowserRouter>
   );
 }
 

@@ -1,213 +1,273 @@
-import { FileText, Globe, Info } from "lucide-react";
-import { BackendStatusBanner } from "../components/BackendStatusBanner";
-import { ModuleCard } from "../components/ModuleCard";
+import { useEffect } from "react";
+import { ArrowRight, ClipboardCheck, FileText, Globe } from "lucide-react";
+import { Link } from "react-router-dom";
+import { CapabilityBadge, type CapabilityLevel } from "../components/common/CapabilityBadge";
+import { EmptyState } from "../components/common/EmptyState";
+import { ErrorAlert } from "../components/common/ErrorAlert";
+import { LoadingState } from "../components/common/LoadingState";
+import { PageHeader } from "../components/common/PageHeader";
+import { ReadinessBadge } from "../components/common/ReadinessBadge";
+import { StatusBadge } from "../components/common/StatusBadge";
+import { useAsync } from "../hooks/useAsync";
 import { useSystemStatus } from "../hooks/useSystemStatus";
-import type { ModuleSummary } from "../types/system";
+import { complianceService } from "../services/complianceService";
+import { conferenceService } from "../services/conferenceService";
+import { documentService } from "../services/documentService";
 
-const FALLBACK_MODULES: ModuleSummary[] = [
-  {
-    id: "document_formatting",
-    name: "Document and Formatting Analysis",
-    package: "app.modules.document / app.modules.formatting",
-    status: "planned",
-    description: "DOCX parsing, margins, fonts, spacing, page count, and anonymization checks.",
-  },
-  {
-    id: "figures_tables",
-    name: "Figure and Table Cross-reference Analysis",
-    package: "app.modules.figures_tables",
-    status: "planned",
-    description: "Figure/table numbering continuity, captions, and in-text callout verification.",
-  },
-  {
-    id: "citations",
-    name: "Citation and Reference Verification",
-    package: "app.modules.citations",
-    status: "planned",
-    description: "In-text citation to bibliography mapping and reference formatting checks.",
-  },
-  {
-    id: "structure",
-    name: "Paper Structure Analysis",
-    package: "app.modules.structure",
-    status: "planned",
-    description: "Detection and logical ordering of standard academic sections.",
-  },
-  {
-    id: "ai_writing",
-    name: "AI-Writing Risk Analysis",
-    package: "app.modules.ai_writing",
-    status: "planned",
-    description: "Transparent linguistic risk indicators without fabricated certainty claims.",
-  },
-  {
-    id: "image_analysis",
-    name: "Figure and Image Intelligence",
-    package: "app.modules.image_analysis",
-    status: "planned",
-    description: "Embedded image DPI, resolution, legibility, and caption alignment.",
-  },
-  {
-    id: "conference",
-    name: "Conference Requirement Intelligence",
-    package: "app.modules.conference",
-    status: "planned",
-    description: "Extraction of verifiable submission rules from official CFP/guidelines URLs.",
-  },
-  {
-    id: "recommendations",
-    name: "Publication Readiness and Recommendation Engine",
-    package: "app.modules.compliance / app.modules.recommendations",
-    status: "planned",
-    description: "Evidence-based compliance comparison and prioritized improvement guidance.",
-  },
-];
-
-interface DashboardPageProps {
-  activeTab: "overview" | "architecture";
+function mapModuleCapability(id: string, status: string): CapabilityLevel {
+  if (id === "document_formatting" || status === "in_progress") {
+    return "Partially Available";
+  }
+  if (id === "image_analysis" || status === "planned") {
+    return "Not Yet Supported";
+  }
+  if (status === "implemented") {
+    return "Available";
+  }
+  return "Unknown";
 }
 
-export function DashboardPage({ activeTab }: DashboardPageProps) {
-  const { data, loading, error, refresh } = useSystemStatus();
-  const modules = data?.modules ?? FALLBACK_MODULES;
+export function DashboardPage() {
+  const sys = useSystemStatus();
+  const docs = useAsync((signal) => documentService.list(0, 5, signal), []);
+  const confs = useAsync((signal) => conferenceService.list(0, 5, signal), []);
+  const assessments = useAsync(
+    (signal) => complianceService.listAssessments({ skip: 0, limit: 5 }, signal),
+    [],
+  );
+
+  useEffect(() => {
+    if (!sys.data?.database_connected) return;
+    if (docs.error) docs.refresh();
+    if (confs.error) confs.refresh();
+    if (assessments.error) assessments.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sys.data?.database_connected]);
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
-      {/* Phase 1 Status Notice */}
-      <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sky-950">
-        <div className="flex items-start gap-3">
-          <Info className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" aria-hidden="true" />
-          <div className="text-sm">
-            <p className="font-semibold">
-              Phase 1: Project Foundation &amp; Architecture
-            </p>
-            <p className="mt-1 text-sky-900">
-              Manuscript upload, conference CFP extraction, and automated analysis modules are
-              under development and will be implemented in Phases 2–5. No simulated or fabricated
-              analysis results are displayed.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Live Backend & Database Status */}
-      <BackendStatusBanner
-        data={data}
-        loading={loading}
-        error={error}
-        onRefresh={refresh}
+    <div className="space-y-8">
+      <PageHeader
+        title="Pre-Submission Workspace"
+        subtitle="Evaluate DOCX manuscripts against verified conference requirements with deterministic, evidence-backed findings."
+        actions={
+          <>
+            <Link
+              to="/papers"
+              className="inline-flex items-center gap-1.5 rounded border border-[#D6CEC2] bg-[#FCFBF8] px-3 py-1.5 text-sm font-medium text-[#293B50] hover:bg-[#EAE4DA]"
+            >
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              Upload Paper
+            </Link>
+            <Link
+              to="/conferences"
+              className="inline-flex items-center gap-1.5 rounded border border-[#D6CEC2] bg-[#FCFBF8] px-3 py-1.5 text-sm font-medium text-[#293B50] hover:bg-[#EAE4DA]"
+            >
+              <Globe className="h-4 w-4" aria-hidden="true" />
+              Add Conference
+            </Link>
+            <Link
+              to="/assessments/new"
+              className="inline-flex items-center gap-1.5 rounded bg-[#293B50] px-3.5 py-1.5 text-sm font-medium text-white hover:bg-[#1E2C3C]"
+            >
+              <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+              New Assessment
+            </Link>
+          </>
+        }
       />
 
-      {activeTab === "overview" ? (
-        <>
-          {/* Planned Input Workflow Preview (Disabled until Phase 2/6) */}
-          <section aria-labelledby="workflow-heading" className="space-y-4">
-            <div>
-              <h1 id="workflow-heading" className="text-xl font-semibold text-slate-900">
-                Pre-Submission Evaluation Workspace
-              </h1>
-              <p className="mt-1 text-sm text-slate-600">
-                PaperReady AI will evaluate DOCX manuscripts against official conference
-                guidelines and report verifiable findings (PASS, WARNING, ISSUE, UNKNOWN).
-              </p>
-            </div>
+      {sys.error ? (
+        <ErrorAlert error={sys.error} title="Backend Unavailable" onRetry={sys.refresh} />
+      ) : null}
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-lg border border-dashed border-slate-300 bg-white p-6">
-                <div className="flex items-center gap-3 text-slate-700">
-                  <FileText className="h-5 w-5 text-slate-500" aria-hidden="true" />
-                  <h2 className="text-sm font-semibold">1. Research Manuscript (DOCX)</h2>
-                </div>
-                <p className="mt-2 text-sm text-slate-500">
-                  Secure DOCX upload and canonical document parsing will be enabled in Phase 2.
-                </p>
-                <button
-                  type="button"
-                  disabled
-                  className="mt-4 cursor-not-allowed rounded-md border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500"
-                >
-                  Upload Available in Phase 2
-                </button>
-              </div>
-
-              <div className="rounded-lg border border-dashed border-slate-300 bg-white p-6">
-                <div className="flex items-center gap-3 text-slate-700">
-                  <Globe className="h-5 w-5 text-slate-500" aria-hidden="true" />
-                  <h2 className="text-sm font-semibold">
-                    2. Official Conference / CFP URL
-                  </h2>
-                </div>
-                <p className="mt-2 text-sm text-slate-500">
-                  Conference requirement extraction and rule provenance will be enabled in Phase 4.
-                </p>
-                <button
-                  type="button"
-                  disabled
-                  className="mt-4 cursor-not-allowed rounded-md border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500"
-                >
-                  URL Extraction Available in Phase 4
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* Eight-Module Scope */}
-          <section aria-labelledby="modules-heading" className="space-y-4">
-            <div>
-              <h2 id="modules-heading" className="text-lg font-semibold text-slate-900">
-                Eight-Module Analysis Scope
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Each module is isolated within the modular monolithic backend so it can be
-                developed, tested, and evaluated independently.
-              </p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {modules.map((mod, idx) => (
-                <ModuleCard key={mod.id} module={mod} index={idx} />
-              ))}
-            </div>
-          </section>
-        </>
-      ) : (
-        <section
-          aria-labelledby="architecture-heading"
-          className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
-        >
-          <h1 id="architecture-heading" className="text-xl font-semibold text-slate-900">
-            Modular Monolithic Architecture
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            PaperReady AI separates presentation, API routing, orchestration services, independent
-            analysis modules, and PostgreSQL persistence without unnecessary microservices:
+      {/* Real Database Counts */}
+      <section aria-label="Workspace summary" className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-md border border-[#E4DDD3] bg-[#FCFBF8] p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#526275]">
+            Uploaded Manuscripts
           </p>
-          <div className="mt-4 overflow-x-auto rounded-md bg-slate-900 p-4 font-mono text-xs text-slate-100">
-            Frontend (React + TypeScript) → FastAPI API (/api/v1) → Backend Services → Analysis
-            Modules → PostgreSQL &amp; File Storage → Evidence-Based Reports
+          <p className="mt-1 font-serif text-2xl font-semibold text-[#293B50]">
+            {docs.loading ? "—" : docs.data?.total ?? 0}
+          </p>
+          <Link
+            to="/papers"
+            className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#233B59] hover:underline"
+          >
+            Manage papers <ArrowRight className="h-3 w-3" aria-hidden="true" />
+          </Link>
+        </div>
+
+        <div className="rounded-md border border-[#E4DDD3] bg-[#FCFBF8] p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#526275]">
+            Registered Conferences
+          </p>
+          <p className="mt-1 font-serif text-2xl font-semibold text-[#293B50]">
+            {confs.loading ? "—" : confs.data?.total ?? 0}
+          </p>
+          <Link
+            to="/conferences"
+            className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#233B59] hover:underline"
+          >
+            Explore requirements <ArrowRight className="h-3 w-3" aria-hidden="true" />
+          </Link>
+        </div>
+
+        <div className="rounded-md border border-[#E4DDD3] bg-[#FCFBF8] p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#526275]">
+            Compliance Assessments
+          </p>
+          <p className="mt-1 font-serif text-2xl font-semibold text-[#293B50]">
+            {assessments.loading ? "—" : assessments.data?.total ?? 0}
+          </p>
+          <Link
+            to="/assessments"
+            className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#233B59] hover:underline"
+          >
+            View history <ArrowRight className="h-3 w-3" aria-hidden="true" />
+          </Link>
+        </div>
+      </section>
+
+      {/* Recent Papers & Recent Assessments */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section aria-labelledby="recent-papers-heading" className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 id="recent-papers-heading" className="font-serif text-lg font-semibold text-[#293B50]">
+              Recent Manuscripts
+            </h2>
+            <Link to="/papers" className="text-xs font-medium text-[#233B59] hover:underline">
+              View all
+            </Link>
           </div>
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
-            <div className="rounded-md border border-slate-200 p-4">
-              <h2 className="text-sm font-semibold text-slate-900">Frontend Layer</h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                React, TypeScript, Vite, and Tailwind CSS with typed API services and hooks.
-              </p>
-            </div>
-            <div className="rounded-md border border-slate-200 p-4">
-              <h2 className="text-sm font-semibold text-slate-900">Backend Layer</h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                FastAPI, Pydantic validation, structured logging, and isolated domain packages.
-              </p>
-            </div>
-            <div className="rounded-md border border-slate-200 p-4">
-              <h2 className="text-sm font-semibold text-slate-900">Persistence Layer</h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                PostgreSQL with SQLAlchemy 2.x, Alembic migrations, and structured local file
-                storage.
-              </p>
-            </div>
-          </div>
+          {docs.loading ? (
+            <LoadingState message="Loading manuscripts..." />
+          ) : docs.error ? (
+            <ErrorAlert error={docs.error} onRetry={docs.refresh} />
+          ) : !docs.data || docs.data.items.length === 0 ? (
+            <EmptyState
+              title="No manuscripts uploaded"
+              description="Upload a DOCX manuscript to inspect extracted text and run paper analysis."
+              action={
+                <Link
+                  to="/papers"
+                  className="rounded bg-[#293B50] px-3 py-1.5 text-xs font-medium text-white"
+                >
+                  Upload DOCX
+                </Link>
+              }
+            />
+          ) : (
+            <ul className="divide-y divide-[#E4DDD3] rounded-md border border-[#E4DDD3] bg-[#FCFBF8]">
+              {docs.data.items.map((doc) => (
+                <li key={doc.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <Link
+                      to={`/papers/${doc.id}`}
+                      className="block truncate text-sm font-medium text-[#293B50] hover:underline"
+                    >
+                      {doc.original_filename}
+                    </Link>
+                    <p className="text-xs text-[#526275]">
+                      {(doc.file_size / 1024).toFixed(1)} KB ·{" "}
+                      {new Date(doc.upload_timestamp).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <StatusBadge status={doc.processing_status} />
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
-      )}
-    </main>
+
+        <section aria-labelledby="recent-assessments-heading" className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2
+              id="recent-assessments-heading"
+              className="font-serif text-lg font-semibold text-[#293B50]"
+            >
+              Recent Compliance Assessments
+            </h2>
+            <Link to="/assessments" className="text-xs font-medium text-[#233B59] hover:underline">
+              View all
+            </Link>
+          </div>
+          {assessments.loading ? (
+            <LoadingState message="Loading assessments..." />
+          ) : assessments.error ? (
+            <ErrorAlert error={assessments.error} onRetry={assessments.refresh} />
+          ) : !assessments.data || assessments.data.items.length === 0 ? (
+            <EmptyState
+              title="No assessments run yet"
+              description="Select an analyzed manuscript and a conference edition to evaluate compliance."
+              action={
+                <Link
+                  to="/assessments/new"
+                  className="rounded bg-[#293B50] px-3 py-1.5 text-xs font-medium text-white"
+                >
+                  Run Assessment
+                </Link>
+              }
+            />
+          ) : (
+            <ul className="divide-y divide-[#E4DDD3] rounded-md border border-[#E4DDD3] bg-[#FCFBF8]">
+              {assessments.data.items.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <Link
+                      to={`/assessments/${item.id}`}
+                      className="block font-mono text-xs font-medium text-[#293B50] hover:underline"
+                    >
+                      {item.id.slice(0, 8)}… ({item.rule_version})
+                    </Link>
+                    <p className="text-xs text-[#526275]">
+                      {item.requirement_snapshot_count} snapshot(s) ·{" "}
+                      {new Date(item.created_at).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {item.readiness ? (
+                      <ReadinessBadge category={item.readiness.overall_category} />
+                    ) : (
+                      <StatusBadge status={item.status} />
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* Eight Analysis Modules Capability Overview */}
+      <section aria-labelledby="modules-overview-heading" className="space-y-3">
+        <div>
+          <h2 id="modules-overview-heading" className="font-serif text-lg font-semibold text-[#293B50]">
+            Eight-Module Analysis Architecture
+          </h2>
+          <p className="text-sm text-[#526275]">
+            Live capability status reported by the backend module registry. Unsupported checks are
+            never marked as verified.
+          </p>
+        </div>
+        {sys.loading ? (
+          <LoadingState message="Loading module registry..." />
+        ) : sys.data?.modules ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            {sys.data.modules.map((mod) => (
+              <div
+                key={mod.id}
+                className="flex items-start justify-between gap-3 rounded-md border border-[#E4DDD3] bg-[#FCFBF8] p-4"
+              >
+                <div>
+                  <h3 className="text-sm font-semibold text-[#293B50]">{mod.name}</h3>
+                  <p className="mt-1 text-xs text-[#526275]">{mod.description}</p>
+                </div>
+                <CapabilityBadge level={mapModuleCapability(mod.id, mod.status)} />
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </section>
+    </div>
   );
 }
