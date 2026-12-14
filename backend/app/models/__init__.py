@@ -5,6 +5,13 @@ discovers them automatically.
 """
 
 from app.database.base import Base
+from app.models.annotation import (
+    AnnotationStatus,
+    ArtifactStatus,
+    ArtifactType,
+    FindingAnnotation,
+    GeneratedArtifact,
+)
 from app.models.compliance import (
     AssessmentEvidence,
     AssessmentRunStatus,
@@ -27,6 +34,7 @@ from app.models.conference import (
     VerificationStatus,
 )
 from app.models.document_analysis import AnalysisStatus, DocumentAnalysis
+from app.models.location_anchor import AnchorMatchMethod, DocumentLocationAnchor
 from app.models.research_document import (
     ExtractionStatus,
     ProcessingStatus,
@@ -35,6 +43,10 @@ from app.models.research_document import (
 
 __all__ = [
     "AnalysisStatus",
+    "AnchorMatchMethod",
+    "AnnotationStatus",
+    "ArtifactStatus",
+    "ArtifactType",
     "AssessmentEvidence",
     "AssessmentRunStatus",
     "Base",
@@ -48,8 +60,11 @@ __all__ = [
     "ConferenceRequirement",
     "ConferenceSource",
     "DocumentAnalysis",
+    "DocumentLocationAnchor",
     "ExtractionRunStatus",
     "ExtractionStatus",
+    "FindingAnnotation",
+    "GeneratedArtifact",
     "ProcessingStatus",
     "ReadinessAssessment",
     "ReadinessCategory",

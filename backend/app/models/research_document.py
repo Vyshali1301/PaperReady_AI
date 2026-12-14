@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Index, JSON, String, Text, Uuid
+from sqlalchemy import BigInteger, Boolean, DateTime, Index, Integer, JSON, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -74,6 +74,8 @@ class ResearchDocument(Base):
 
     extracted_content: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     document_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_scanned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(

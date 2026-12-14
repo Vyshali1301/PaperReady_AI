@@ -109,22 +109,44 @@ def extract_docx_content(
     p_idx = 0
     t_idx = 0
     order = 0
+    current_section: str | None = None
 
     for child in doc.element.body.iterchildren():
         if child.tag == qn("w:p"):
             paragraph: Paragraph = p_map.get(child) or Paragraph(child, doc)
-            text = paragraph.text.strip()
+            raw_text = paragraph.text
+            text = raw_text.strip()
             style_name = paragraph.style.name if paragraph.style is not None else None
             level = _heading_level(style_name)
             is_heading = level is not None and bool(text)
+            if is_heading:
+                current_section = text
+
+            runs: list[dict[str, Any]] = []
+            run_offset = 0
+            for r_idx, run in enumerate(paragraph.runs):
+                r_text = run.text or ""
+                r_len = len(r_text)
+                runs.append(
+                    {
+                        "run_index": r_idx,
+                        "text": r_text,
+                        "char_start": run_offset,
+                        "char_end": run_offset + r_len,
+                    }
+                )
+                run_offset += r_len
 
             paragraphs.append(
                 {
                     "index": p_idx,
                     "text": text,
+                    "raw_text": raw_text,
                     "style": style_name,
                     "is_heading": is_heading,
                     "heading_level": level,
+                    "section": current_section,
+                    "runs": runs,
                 }
             )
             if is_heading:
@@ -138,6 +160,16 @@ def extract_docx_content(
                 [cell.text.strip() for cell in row.cells]
                 for row in table.rows
             ]
+            cells = [
+                {
+                    "row_index": r_i,
+                    "col_index": c_i,
+                    "text": cell.text.strip(),
+                    "raw_text": cell.text,
+                }
+                for r_i, row in enumerate(table.rows)
+                for c_i, cell in enumerate(row.cells)
+            ]
             num_rows = len(rows)
             num_cols = max((len(r) for r in rows), default=0)
             tables.append(
@@ -145,7 +177,9 @@ def extract_docx_content(
                     "index": t_idx,
                     "num_rows": num_rows,
                     "num_cols": num_cols,
+                    "section": current_section,
                     "rows": rows,
+                    "cells": cells,
                 }
             )
             ordered_blocks.append({"order": order, "block_type": "table", "index": t_idx})

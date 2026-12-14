@@ -1,4 +1,5 @@
 from collections.abc import Generator
+import threading
 from typing import Tuple
 
 from sqlalchemy import create_engine, text
@@ -13,38 +14,44 @@ logger = get_logger(__name__)
 
 _engine: Engine | None = None
 _SessionLocal: sessionmaker[Session] | None = None
+_db_init_lock = threading.RLock()
 
 
 def get_engine() -> Engine:
     """Create or return the configured PostgreSQL SQLAlchemy engine."""
     global _engine
     if _engine is None:
-        _engine = create_engine(
-            settings.DATABASE_URL,
-            echo=settings.DB_ECHO,
-            pool_pre_ping=True,
-            pool_size=settings.DB_POOL_SIZE,
-            max_overflow=settings.DB_MAX_OVERFLOW,
-            pool_timeout=settings.DB_POOL_TIMEOUT,
-            connect_args={"connect_timeout": 2},
-        )
+        with _db_init_lock:
+            if _engine is None:
+                _engine = create_engine(
+                    settings.DATABASE_URL,
+                    echo=settings.DB_ECHO,
+                    pool_pre_ping=True,
+                    pool_size=settings.DB_POOL_SIZE,
+                    max_overflow=settings.DB_MAX_OVERFLOW,
+                    pool_timeout=settings.DB_POOL_TIMEOUT,
+                    connect_args={"connect_timeout": 2},
+                )
     return _engine
 
 
 def close_database_engine() -> None:
     """Dispose the SQLAlchemy engine connection pool cleanly."""
     global _engine, _SessionLocal
-    if _engine is not None:
-        _engine.dispose()
-        _engine = None
-    _SessionLocal = None
+    with _db_init_lock:
+        if _engine is not None:
+            _engine.dispose()
+            _engine = None
+        _SessionLocal = None
 
 
 def get_session_factory() -> sessionmaker[Session]:
     """Create or return the SQLAlchemy sessionmaker."""
     global _SessionLocal
     if _SessionLocal is None:
-        _SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=get_engine())
+        with _db_init_lock:
+            if _SessionLocal is None:
+                _SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=get_engine())
     return _SessionLocal
 
 

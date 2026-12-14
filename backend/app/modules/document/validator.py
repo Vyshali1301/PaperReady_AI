@@ -14,6 +14,10 @@ ALLOWED_DOCX_CONTENT_TYPES = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/octet-stream",
 }
+ALLOWED_PDF_CONTENT_TYPES = {
+    "application/pdf",
+    "application/octet-stream",
+}
 
 REQUIRED_DOCX_ENTRIES = {"[Content_Types].xml", "word/document.xml"}
 MAX_COMPRESSION_RATIO = 100
@@ -185,4 +189,112 @@ def validate_docx_upload(
         file_size=file_size,
         file_hash=file_hash,
         raw_bytes=raw_bytes,
+    )
+
+
+def validate_pdf_upload(
+    *,
+    filename: str | None,
+    content_type: str | None,
+    raw_bytes: bytes,
+) -> ValidatedDocx:
+    """Validate uploaded bytes as a safe, non-empty, unencrypted PDF document."""
+    import pymupdf
+
+    safe_name = sanitize_filename(filename or "document.pdf")
+    _, ext = os.path.splitext(safe_name)
+    ext_lower = ext.lower()
+
+    if ext_lower != ".pdf":
+        raise AppError(
+            "Only .docx and .pdf files are supported.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="invalid_file_extension",
+        )
+
+    normalized_ct = (content_type or "").split(";")[0].strip().lower()
+    if normalized_ct not in ALLOWED_PDF_CONTENT_TYPES:
+        raise AppError(
+            "Unsupported content type. Expected a PDF document.",
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            code="invalid_content_type",
+        )
+
+    file_size = len(raw_bytes)
+    if file_size == 0:
+        raise AppError(
+            "Uploaded file is empty.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="empty_file",
+        )
+
+    max_upload_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if file_size > max_upload_bytes:
+        raise AppError(
+            f"Uploaded file exceeds the maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB} MB.",
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            code="file_too_large",
+        )
+
+    if b"%PDF-" not in raw_bytes[:1024]:
+        raise AppError(
+            "Uploaded file is not a valid PDF document.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="invalid_pdf_file",
+        )
+
+    try:
+        pdf_doc = pymupdf.open(stream=raw_bytes, filetype="pdf")
+    except Exception as exc:
+        raise AppError(
+            "Uploaded file is not a valid or readable PDF document.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="invalid_pdf_file",
+        ) from exc
+
+    try:
+        if pdf_doc.needs_pass:
+            raise AppError(
+                "Encrypted or password-protected PDFs are not supported.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="encrypted_pdf",
+            )
+        if pdf_doc.page_count == 0:
+            raise AppError(
+                "Uploaded PDF contains zero pages.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="empty_pdf",
+            )
+    finally:
+        pdf_doc.close()
+
+    file_hash = hashlib.sha256(raw_bytes).hexdigest()
+    return ValidatedDocx(
+        safe_filename=safe_name,
+        file_extension=ext_lower,
+        content_type=normalized_ct,
+        file_size=file_size,
+        file_hash=file_hash,
+        raw_bytes=raw_bytes,
+    )
+
+
+def validate_manuscript_upload(
+    *,
+    filename: str | None,
+    content_type: str | None,
+    raw_bytes: bytes,
+) -> ValidatedDocx:
+    """Validate uploaded bytes as either a DOCX or PDF manuscript."""
+    safe_name = sanitize_filename(filename)
+    _, ext = os.path.splitext(safe_name)
+    ext_lower = ext.lower()
+    if ext_lower == ".pdf":
+        return validate_pdf_upload(filename=filename, content_type=content_type, raw_bytes=raw_bytes)
+    if ext_lower == ".docx":
+        return validate_docx_upload(filename=filename, content_type=content_type, raw_bytes=raw_bytes)
+    raise AppError(
+        "Only .docx and .pdf files are supported.",
+        status_code=status.HTTP_400_BAD_REQUEST,
+        code="invalid_file_extension",
     )

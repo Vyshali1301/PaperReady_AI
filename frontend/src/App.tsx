@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AssessmentComparePage } from "./pages/AssessmentComparePage";
 import { AssessmentResultsPage } from "./pages/AssessmentResultsPage";
+import { AssessmentReviewPage } from "./pages/AssessmentReviewPage";
 import { AssessmentsHistoryPage } from "./pages/AssessmentsHistoryPage";
 import { ConferenceDetailPage } from "./pages/ConferenceDetailPage";
 import { ConferencesPage } from "./pages/ConferencesPage";
@@ -25,6 +26,7 @@ export function AppRoutes() {
         <Route path="/assessments/compare" element={<AssessmentComparePage />} />
         <Route path="/assessments/:assessmentId" element={<AssessmentResultsPage />} />
         <Route path="/assessments/:assessmentId/report" element={<ReportPage />} />
+        <Route path="/assessments/:assessmentId/review" element={<AssessmentReviewPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

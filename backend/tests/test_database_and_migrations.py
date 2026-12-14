@@ -30,6 +30,9 @@ def test_research_document_model_is_registered_on_metadata() -> None:
         "assessment_evidence",
         "recommendations",
         "readiness_assessments",
+        "document_location_anchors",
+        "generated_artifacts",
+        "finding_annotations",
     ):
         assert tbl in Base.metadata.tables
     doc = ResearchDocument(
@@ -51,7 +54,7 @@ def test_alembic_initial_migration_loads_and_has_single_head() -> None:
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
-    assert heads == ["20261209_0005"]
+    assert heads == ["20261211_0010"]
 
 
 def test_postgresql_live_connection_if_available() -> None:

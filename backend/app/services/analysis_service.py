@@ -15,6 +15,7 @@ from app.modules.ai_writing import analyze_writing_risk
 from app.modules.citations import analyze_citations_and_references
 from app.modules.figures_tables import analyze_figures_tables_and_crossrefs
 from app.modules.structure import analyze_structure_and_sections
+from app.services.anchor_service import anchor_phase3_findings
 from app.services.document_service import get_document_by_id
 from app.services.storage_service import StorageService
 
@@ -78,7 +79,11 @@ def run_document_analysis(
 
     try:
         storage_service = storage or StorageService()
-        raw_docx_bytes = storage_service.read_original_bytes(doc_record.stored_filename)
+        raw_docx_bytes = (
+            storage_service.read_original_bytes(doc_record.stored_filename)
+            if doc_record.file_extension == ".docx"
+            else None
+        )
         extracted_content = doc_record.extracted_content
 
         # Modules A & B: Structure & Section Content
@@ -120,6 +125,12 @@ def run_document_analysis(
         analysis.references_result = references_result
         analysis.writing_risk_result = writing_risk_result
         analysis.findings = all_findings
+        anchor_phase3_findings(
+            db,
+            document=doc_record,
+            analysis=analysis,
+            findings=all_findings,
+        )
         analysis.status = AnalysisStatus.COMPLETED.value
         analysis.completed_at = datetime.now(timezone.utc)
         analysis.error_message = None

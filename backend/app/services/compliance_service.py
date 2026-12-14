@@ -29,6 +29,7 @@ from app.modules.compliance import (
     compare_assessments,
     run_compliance_evaluation,
 )
+from app.services.anchor_service import anchor_compliance_findings
 from app.services.conference_service import get_conference_by_id, get_edition_by_id
 from app.services.document_service import get_document_by_id
 
@@ -197,6 +198,12 @@ def create_and_run_assessment(
                 )
 
         db.flush()
+        anchor_compliance_findings(
+            db,
+            document=doc,
+            assessment_id=assessment.id,
+            findings=persisted_findings,
+        )
 
         for rec_data in result["recommendations"]:
             target_finding = persisted_findings[rec_data["finding_index"]]

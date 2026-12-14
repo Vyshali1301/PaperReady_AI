@@ -42,3 +42,34 @@ export interface DocumentDeleteResponse {
   deleted: boolean;
   message: string;
 }
+
+export interface PdfBlockData {
+  block_index: number;
+  page_number: number;
+  bbox: number[];
+  text: string;
+  raw_text?: string;
+  section?: string | null;
+}
+
+export interface DocumentPageData {
+  page_number: number;
+  width: number;
+  height: number;
+  text: string;
+  char_count: number;
+  image_count: number;
+  is_scanned: boolean;
+  blocks: PdfBlockData[];
+}
+
+export interface DocumentPagesResponse {
+  document_id: string;
+  file_extension: string;
+  extraction_status: string;
+  page_count: number | null;
+  is_scanned: boolean;
+  ocr_available: boolean;
+  scanned_pages: number[];
+  pages: DocumentPageData[];
+}

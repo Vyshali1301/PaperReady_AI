@@ -19,6 +19,8 @@ class DocumentSummaryResponse(BaseModel):
     upload_timestamp: datetime
     processing_status: str
     extraction_status: str
+    page_count: int | None = None
+    is_scanned: bool = False
     document_metadata: dict[str, Any] | None = None
     error_message: str | None = None
     created_at: datetime
@@ -43,6 +45,8 @@ class DocumentContentResponse(BaseModel):
     original_filename: str
     processing_status: str
     extraction_status: str
+    page_count: int | None = None
+    is_scanned: bool = False
     document_metadata: dict[str, Any] | None = None
     extracted_content: dict[str, Any] | None = None
     error_message: str | None = None
@@ -54,3 +58,16 @@ class DocumentDeleteResponse(BaseModel):
     id: uuid.UUID
     deleted: bool
     message: str
+
+
+class DocumentPagesResponse(BaseModel):
+    """Page-level extracted text, blocks, bounding boxes, and scanned flags."""
+
+    document_id: uuid.UUID
+    file_extension: str
+    extraction_status: str
+    page_count: int | None = None
+    is_scanned: bool = False
+    ocr_available: bool = False
+    scanned_pages: list[int] = []
+    pages: list[dict[str, Any]] = []

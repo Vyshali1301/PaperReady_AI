@@ -60,13 +60,21 @@ export function AssessmentResultsPage() {
         }
         actions={
           data?.status === "COMPLETED" ? (
-            <Link
-              to={`/assessments/${data.id}/report`}
-              className="inline-flex items-center gap-1.5 rounded bg-[#293B50] px-3.5 py-1.5 text-sm font-medium text-white hover:bg-[#1E2C3C]"
-            >
-              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-              View Full Report
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to={`/assessments/${data.id}/review`}
+                className="inline-flex items-center gap-1.5 rounded border border-[#293B50] bg-[#FCFBF8] px-3.5 py-1.5 text-sm font-medium text-[#293B50] hover:bg-[#EAE4DA]"
+              >
+                Open Reviewer
+              </Link>
+              <Link
+                to={`/assessments/${data.id}/report`}
+                className="inline-flex items-center gap-1.5 rounded bg-[#293B50] px-3.5 py-1.5 text-sm font-medium text-white hover:bg-[#1E2C3C]"
+              >
+                <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                View Full Report
+              </Link>
+            </div>
           ) : null
         }
       />

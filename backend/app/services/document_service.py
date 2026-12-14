@@ -7,12 +7,17 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
 from app.core.logging import get_logger
+from app.models.annotation import GeneratedArtifact
 from app.models.research_document import (
     ExtractionStatus,
     ProcessingStatus,
     ResearchDocument,
 )
-from app.modules.document import extract_docx_content, validate_docx_upload
+from app.modules.document import (
+    extract_docx_content,
+    extract_pdf_content,
+    validate_manuscript_upload,
+)
 from app.services.storage_service import StorageService
 
 logger = get_logger(__name__)
@@ -26,8 +31,8 @@ def upload_and_process_document(
     raw_bytes: bytes,
     storage: StorageService | None = None,
 ) -> ResearchDocument:
-    """Validate a DOCX upload, store it safely, register DB record, and extract content."""
-    validated = validate_docx_upload(
+    """Validate a DOCX or PDF upload, store it safely, register DB record, and extract content."""
+    validated = validate_manuscript_upload(
         filename=filename,
         content_type=content_type,
         raw_bytes=raw_bytes,
@@ -45,7 +50,11 @@ def upload_and_process_document(
 
     storage_service = storage or StorageService()
     document_id = uuid.uuid4()
-    stored_filename = storage_service.save_original(document_id, validated.raw_bytes)
+    stored_filename = storage_service.save_original(
+        document_id,
+        validated.raw_bytes,
+        file_extension=validated.file_extension,
+    )
 
     doc_record = ResearchDocument(
         id=document_id,
@@ -74,11 +83,24 @@ def upload_and_process_document(
         ) from exc
 
     try:
-        extraction = extract_docx_content(
-            raw_bytes=validated.raw_bytes,
-            original_filename=validated.safe_filename,
-            file_size=validated.file_size,
-        )
+        if validated.file_extension == ".pdf":
+            extraction = extract_pdf_content(
+                raw_bytes=validated.raw_bytes,
+                original_filename=validated.safe_filename,
+                file_size=validated.file_size,
+            )
+            scanned_info = extraction.content.get("scanned_detection") or {}
+            doc_record.page_count = extraction.metadata.get("page_count")
+            doc_record.is_scanned = bool(scanned_info.get("has_scanned_pages", False))
+        else:
+            extraction = extract_docx_content(
+                raw_bytes=validated.raw_bytes,
+                original_filename=validated.safe_filename,
+                file_size=validated.file_size,
+            )
+            doc_record.page_count = None
+            doc_record.is_scanned = False
+
         doc_record.document_metadata = extraction.metadata
         doc_record.extracted_content = extraction.content
         doc_record.processing_status = ProcessingStatus.EXTRACTED.value
@@ -92,7 +114,7 @@ def upload_and_process_document(
         logger.warning("Extraction failed for document %s: %s", document_id, exc)
         doc_record.processing_status = ProcessingStatus.FAILED.value
         doc_record.extraction_status = ExtractionStatus.FAILED.value
-        doc_record.error_message = "DOCX content extraction failed due to malformed document structure."
+        doc_record.error_message = f"{validated.file_extension.lstrip('.').upper()} content extraction failed."
 
     try:
         db.commit()
@@ -151,6 +173,16 @@ def delete_document_by_id(
     """Delete a document record and its stored original file."""
     doc_record = get_document_by_id(db, document_id)
     stored_filename = doc_record.stored_filename
+    processed_files = [
+        fn
+        for fn in db.execute(
+            select(GeneratedArtifact.stored_filename).where(
+                GeneratedArtifact.document_id == document_id,
+                GeneratedArtifact.stored_filename.is_not(None),
+            )
+        ).scalars()
+        if isinstance(fn, str) and fn
+    ]
     storage_service = storage or StorageService()
 
     try:
@@ -166,3 +198,5 @@ def delete_document_by_id(
         ) from exc
 
     storage_service.delete_original(stored_filename)
+    for pf in processed_files:
+        storage_service.delete_processed(pf)

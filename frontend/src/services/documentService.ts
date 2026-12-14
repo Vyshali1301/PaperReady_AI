@@ -1,8 +1,9 @@
-import { apiDelete, apiGet, apiUpload } from "./apiClient";
+import { API_BASE_URL, apiDelete, apiGet, apiUpload } from "./apiClient";
 import type {
   DocumentContentResponse,
   DocumentDeleteResponse,
   DocumentListResponse,
+  DocumentPagesResponse,
   DocumentSummaryResponse,
 } from "../types/document";
 
@@ -27,6 +28,14 @@ export const documentService = {
 
   getContent(documentId: string, signal?: AbortSignal): Promise<DocumentContentResponse> {
     return apiGet<DocumentContentResponse>(`/api/v1/documents/${documentId}/content`, signal);
+  },
+
+  getPages(documentId: string, signal?: AbortSignal): Promise<DocumentPagesResponse> {
+    return apiGet<DocumentPagesResponse>(`/api/v1/documents/${documentId}/pages`, signal);
+  },
+
+  getFileUrl(documentId: string): string {
+    return `${API_BASE_URL}/api/v1/documents/${documentId}/file`;
   },
 
   delete(documentId: string, signal?: AbortSignal): Promise<DocumentDeleteResponse> {
