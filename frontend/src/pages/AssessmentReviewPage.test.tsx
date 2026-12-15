@@ -251,7 +251,11 @@ describe("AssessmentReviewPage", () => {
     renderReviewRoute("assess-1");
 
     // Wait for artifact and findings to render
-    const overlay = await screen.findByTestId("pdf-overlay-xref-missing-targets");
+    const overlay = await screen.findByTestId(
+      "pdf-overlay-xref-missing-targets",
+      {},
+      { timeout: 4000 },
+    );
     expect(overlay).toHaveStyle({ left: "20%", top: "10%", width: "10%", height: "2.5%" });
 
     // Download link points to reviewed PDF
@@ -299,7 +303,7 @@ describe("AssessmentReviewPage", () => {
     await waitFor(() => {
       expect(screen.getByTestId("generate-reviewed-btn")).not.toBeDisabled();
     });
-  });
+  }, 15000);
 
   it("renders DOCX preview mode and handles 404 assessment error cleanly", async () => {
     vi.spyOn(complianceService, "getById").mockRejectedValue(

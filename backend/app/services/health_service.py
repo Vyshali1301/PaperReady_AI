@@ -21,12 +21,12 @@ def get_health_status() -> HealthResponse:
 
 
 def get_system_status() -> SystemStatusResponse:
-    """Return Phase 1 system status, database state, and planned module metadata."""
+    """Return system status, database state, and eight-module registry metadata."""
     connected, db_status = check_database_connection()
     return SystemStatusResponse(
         application=settings.APP_NAME,
         version=settings.APP_VERSION,
-        phase="Phase 1: Project Foundation & Architecture",
+        phase="Phase 7: Full Integration, Testing & Research Evaluation",
         database_engine="postgresql",
         database_connected=connected,
         database_status=db_status,
