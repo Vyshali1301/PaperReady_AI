@@ -8,6 +8,7 @@ import { LoadingState } from "../components/common/LoadingState";
 import { PageHeader } from "../components/common/PageHeader";
 import { StatusBadge } from "../components/common/StatusBadge";
 import { FindingsList } from "../components/analysis/FindingsList";
+import { ReferenceVerificationPanel } from "../components/analysis/ReferenceVerificationPanel";
 import { useAsync } from "../hooks/useAsync";
 import { analysisService } from "../services/analysisService";
 import { ApiError } from "../services/apiClient";
@@ -322,6 +323,10 @@ export function PaperAnalysisPage() {
             <CapabilityBadge level="Available" />
           </div>
           <FindingsList findings={filterFindings(["citations"])} />
+          <ReferenceVerificationPanel
+            documentId={documentId}
+            initialTotalReferences={Number((analysis.references_result as Record<string, unknown> | null)?.total_references ?? 0)}
+          />
         </section>
       ) : activeTab === "writing" ? (
         <section className="space-y-4">

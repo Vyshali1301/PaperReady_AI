@@ -4,6 +4,7 @@ import type {
   FindingAnnotationResponse,
 } from "../../types/annotation";
 import type { FindingSchema } from "../../types/analysis";
+import type { ComplianceFindingResponse } from "../../types/compliance";
 
 export interface UnifiedReviewFinding {
   finding_id: string;
@@ -23,6 +24,12 @@ export interface UnifiedReviewFinding {
   bbox: number[] | null;
   section_name: string | null;
   matching_method: string;
+  target_locations?: Array<{
+    page_number: number | null;
+    paragraph_index: number | null;
+    exact_excerpt: string | null;
+    annotation_status: string;
+  }>;
 }
 
 interface FindingsReviewPanelProps {
@@ -44,14 +51,54 @@ const SEVERITY_BADGE: Record<string, string> = {
   info: "bg-[#EAE4DA] text-[#526275] border-[#D6CEC2]",
 };
 
+const FINDING_STATUS_BADGE: Record<string, string> = {
+  PASS: "bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]",
+  ISSUE: "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]",
+  WARNING: "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]",
+  UNKNOWN: "bg-[#F3F4F6] text-[#374151] border-[#D1D5DB]",
+  NOT_APPLICABLE: "bg-[#F3F4F6] text-[#374151] border-[#D1D5DB]",
+};
+
+function groupUnifiedFindings(rawItems: UnifiedReviewFinding[]): UnifiedReviewFinding[] {
+  const grouped = new Map<string, UnifiedReviewFinding>();
+  for (const item of rawItems) {
+    const key = `${item.analysis_module}::${item.finding_id}`;
+    const loc = {
+      page_number: item.page_number,
+      paragraph_index: item.paragraph_index,
+      exact_excerpt: item.exact_excerpt,
+      annotation_status: item.annotation_status,
+    };
+    const existing = grouped.get(key);
+    if (!existing) {
+      grouped.set(key, { ...item, target_locations: [loc] });
+    } else {
+      existing.target_locations = [...(existing.target_locations ?? []), loc];
+      if (item.annotation_status === "APPLIED" && existing.annotation_status !== "APPLIED") {
+        existing.annotation_status = "APPLIED";
+        existing.comment_text = existing.comment_text ?? item.comment_text;
+        existing.page_number = existing.page_number ?? item.page_number;
+        existing.paragraph_index = existing.paragraph_index ?? item.paragraph_index;
+        existing.bbox = existing.bbox ?? item.bbox;
+      }
+    }
+  }
+  return Array.from(grouped.values());
+}
+
 export function buildUnifiedReviewFindings(
   annotations: FindingAnnotationResponse[],
   anchors: DocumentLocationAnchorResponse[],
   phase3Findings: FindingSchema[],
+  complianceFindings: ComplianceFindingResponse[] = [],
 ): UnifiedReviewFinding[] {
   const phase3Map = new Map<string, FindingSchema>();
   for (const f of phase3Findings) {
     phase3Map.set(f.finding_id, f);
+  }
+  const compMap = new Map<string, ComplianceFindingResponse>();
+  for (const cf of complianceFindings) {
+    compMap.set(cf.id, cf);
   }
   const anchorMap = new Map<string, DocumentLocationAnchorResponse>();
   for (const a of anchors) {
@@ -62,16 +109,17 @@ export function buildUnifiedReviewFindings(
   }
 
   if (annotations.length > 0) {
-    return annotations.map((ann) => {
+    const raw = annotations.map((ann) => {
       const p3 = phase3Map.get(ann.finding_id);
+      const cf = compMap.get(ann.finding_id);
       const anc = (ann.anchor_id ? anchorMap.get(ann.anchor_id) : undefined) ?? anchorMap.get(ann.finding_id);
       return {
         finding_id: ann.finding_id,
-        title: p3?.short_description ?? ann.finding_id,
+        title: p3?.short_description ?? (cf ? `${cf.rule_id} (${cf.requirement_key})` : ann.finding_id),
         analysis_module: ann.analysis_module,
         severity: ann.severity,
-        finding_status: p3?.status ?? anc?.issue_category ?? ann.annotation_status,
-        explanation: p3?.detailed_explanation ?? anc?.explanation ?? ann.comment_text ?? "",
+        finding_status: p3?.status ?? cf?.status ?? anc?.issue_category ?? ann.annotation_status,
+        explanation: p3?.detailed_explanation ?? cf?.explanation ?? anc?.explanation ?? ann.comment_text ?? "",
         evidence: p3?.evidence?.slice(0, 2).join("; ") ?? ann.exact_excerpt ?? null,
         suggested_action: p3?.suggested_action ?? null,
         annotation_status: ann.annotation_status,
@@ -85,19 +133,21 @@ export function buildUnifiedReviewFindings(
         matching_method: ann.match_method,
       };
     });
+    return groupUnifiedFindings(raw);
   }
 
   // Fallback before artifact generation: display persisted anchors + Phase 3 metadata
-  return anchors.map((anc) => {
+  const raw = anchors.map((anc) => {
     const p3 = phase3Map.get(anc.finding_id);
+    const cf = compMap.get(anc.finding_id);
     const hasSpan = anc.matching_method === "EXACT" || anc.matching_method === "FUZZY";
     return {
       finding_id: anc.finding_id,
-      title: p3?.short_description ?? anc.finding_id,
+      title: p3?.short_description ?? (cf ? `${cf.rule_id} (${cf.requirement_key})` : anc.finding_id),
       analysis_module: anc.analysis_module,
       severity: anc.severity,
-      finding_status: p3?.status ?? anc.issue_category,
-      explanation: p3?.detailed_explanation ?? anc.explanation,
+      finding_status: p3?.status ?? cf?.status ?? anc.issue_category,
+      explanation: p3?.detailed_explanation ?? cf?.explanation ?? anc.explanation,
       evidence: p3?.evidence?.slice(0, 2).join("; ") ?? anc.exact_excerpt ?? null,
       suggested_action: p3?.suggested_action ?? null,
       annotation_status: hasSpan ? "PENDING_ARTIFACT" : "SKIPPED_UNANCHORED",
@@ -111,6 +161,7 @@ export function buildUnifiedReviewFindings(
       matching_method: anc.matching_method,
     };
   });
+  return groupUnifiedFindings(raw);
 }
 
 export function FindingsReviewPanel({
@@ -224,7 +275,34 @@ export function FindingsReviewPanel({
           ) : (
             <p className="mt-2 text-[#526275]">{selected.explanation}</p>
           )}
-          {selected.suggested_action ? (
+          {selected.target_locations && selected.target_locations.length > 1 ? (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-[#526275]">Jump to target:</span>
+              {selected.target_locations.map((loc, lIdx) => (
+                <button
+                  key={`${selected.finding_id}-loc-${lIdx}`}
+                  type="button"
+                  onClick={() =>
+                    onSelectFinding({
+                      ...selected,
+                      page_number: loc.page_number,
+                      paragraph_index: loc.paragraph_index,
+                      exact_excerpt: loc.exact_excerpt,
+                    })
+                  }
+                  className="rounded border border-[#D6CEC2] bg-white px-2 py-0.5 text-[11px] font-medium text-[#233B59] hover:border-[#233B59] hover:bg-[#EFF4FA]"
+                >
+                  {loc.page_number
+                    ? `Page ${loc.page_number}`
+                    : loc.paragraph_index !== null
+                      ? `Paragraph ${loc.paragraph_index}`
+                      : `Target ${lIdx + 1}`}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {selected.suggested_action &&
+          (!selected.comment_text || !selected.comment_text.includes(selected.suggested_action)) ? (
             <p className="mt-2 text-[#1E4D3B]">
               <strong>Suggested Correction:</strong> {selected.suggested_action}
             </p>
@@ -244,21 +322,30 @@ export function FindingsReviewPanel({
             No findings match the current filter criteria.
           </p>
         ) : (
-          filtered.map((item) => {
+          filtered.map((item, idx) => {
             const isSelected = selectedFindingId === item.finding_id;
             const isApplied = item.annotation_status === "APPLIED";
             const sevCls = SEVERITY_BADGE[item.severity.toLowerCase()] ?? SEVERITY_BADGE.info;
-            const locLabel = item.page_number
-              ? `Page ${item.page_number}`
-              : item.paragraph_index !== null
-                ? `Paragraph ${item.paragraph_index}`
-                : item.section_name
-                  ? `Section: ${item.section_name}`
-                  : "Report-only (no text span)";
+            const statusCls =
+              FINDING_STATUS_BADGE[item.finding_status.toUpperCase()] ?? FINDING_STATUS_BADGE.UNKNOWN;
+            const targets = item.target_locations ?? [];
+            const paraList = targets
+              .map((t) => t.paragraph_index)
+              .filter((p): p is number => p !== null);
+            const locLabel =
+              targets.length > 1 && paraList.length > 0
+                ? `${targets.length} annotation targets (Paragraphs ${paraList.join(", ")})`
+                : item.page_number
+                  ? `Page ${item.page_number}`
+                  : item.paragraph_index !== null
+                    ? `Paragraph ${item.paragraph_index}`
+                    : item.section_name
+                      ? `Section: ${item.section_name}`
+                      : "Report-only (no text span)";
 
             return (
               <button
-                key={item.finding_id}
+                key={`${item.finding_id}-${idx}`}
                 type="button"
                 onClick={() => onSelectFinding(item)}
                 data-testid={`finding-card-${item.finding_id}`}
@@ -270,9 +357,12 @@ export function FindingsReviewPanel({
               >
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="font-mono text-[11px] font-semibold text-[#293B50]">
-                    {item.analysis_module} · {item.finding_id}
+                    {item.analysis_module} · {item.title}
                   </span>
                   <div className="flex items-center gap-1.5">
+                    <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${statusCls}`}>
+                      {item.finding_status}
+                    </span>
                     <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${sevCls}`}>
                       {item.severity}
                     </span>
@@ -288,7 +378,12 @@ export function FindingsReviewPanel({
                       ) : (
                         <AlertCircle className="h-3 w-3" aria-hidden="true" />
                       )}
-                      {item.annotation_status}
+                      {isApplied
+                        ? "APPLIED"
+                        : item.annotation_status === "SKIPPED_UNANCHORED" ||
+                            item.annotation_status === "SKIPPED_UNSUPPORTED"
+                          ? "REPORT_ONLY"
+                          : item.annotation_status}
                     </span>
                   </div>
                 </div>
@@ -314,19 +409,33 @@ export function FindingsReviewPanel({
             Skipped / Report-Only Findings ({skippedItems.length})
           </h3>
           <ul className="mt-2 divide-y divide-[#E4DDD3] text-xs">
-            {skippedItems.map((sk) => (
-              <li key={sk.finding_id} className="py-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-semibold text-[#293B50]">{sk.finding_id}</span>
-                  <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-medium text-[#92400E]">
-                    {sk.annotation_status}
-                  </span>
-                </div>
-                <p className="mt-1 text-[#526275]">
-                  {sk.skip_reason ?? "No reliable span location available for inline highlighting."}
-                </p>
-              </li>
-            ))}
+            {skippedItems.map((sk, idx) => {
+              const skCls =
+                FINDING_STATUS_BADGE[sk.finding_status.toUpperCase()] ?? FINDING_STATUS_BADGE.UNKNOWN;
+              return (
+                <li key={`${sk.finding_id}-${idx}`} className="py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-[#293B50]">{sk.title}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${skCls}`}>
+                        {sk.finding_status}
+                      </span>
+                      <span className="rounded bg-[#F3EFE8] px-1.5 py-0.5 text-[10px] font-medium text-[#526275]">
+                        Report-Only
+                      </span>
+                    </div>
+                  </div>
+                  {sk.explanation ? (
+                    <p className="mt-1 text-[#293B50]">{sk.explanation}</p>
+                  ) : null}
+                  <p className="mt-0.5 text-[11px] text-[#526275]">
+                    {sk.finding_status.toUpperCase() === "PASS" && sk.annotation_status !== "APPLIED"
+                      ? "Detected successfully. No corrective text annotation is necessary."
+                      : sk.skip_reason ?? "Document-level or external rule without an inline text span."}
+                  </p>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}

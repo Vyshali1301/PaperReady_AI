@@ -1,5 +1,7 @@
 from typing import Any
 
+from app.modules.conference.standard_selector import select_formatting_standard
+
 
 def build_conference_summary(
     *,
@@ -27,6 +29,8 @@ def build_conference_summary(
             "conditions": req.conditions,
             "verification_status": req.verification_status,
             "evidence_count": len(req.evidence_items),
+            "source_urls": sorted({ev.source_url for ev in req.evidence_items if getattr(ev, "source_url", None)}),
+            "extraction_methods": sorted({ev.extraction_method for ev in req.evidence_items if getattr(ev, "extraction_method", None)}),
         }
         status = req.verification_status
         if status == "EXPIRED":
@@ -39,6 +43,8 @@ def build_conference_summary(
             verified_formatting.append(item)
         else:
             verified_submission.append(item)
+
+    standard_decision = select_formatting_standard(latest_run=latest_run, requirements=requirements)
 
     return {
         "conference": {
@@ -54,7 +60,13 @@ def build_conference_summary(
             "edition_label": edition.edition_label,
             "official_url": edition.official_url,
             "location": edition.location,
+            "requirements_confirmed_at": (
+                edition.requirements_confirmed_at.isoformat()
+                if getattr(edition, "requirements_confirmed_at", None)
+                else None
+            ),
         },
+        "formatting_standard": standard_decision.to_dict(),
         "latest_extraction": (
             {
                 "run_id": str(latest_run.id),

@@ -115,6 +115,36 @@ def _build_anchor_row(
     )
 
 
+_MULTI_ANCHOR_FINDING_IDS: frozenset[str] = frozenset(
+    {
+        "fig-duplicate-numbering",
+        "tbl-duplicate-numbering",
+        "xref-unreferenced-figures",
+        "xref-unreferenced-tables",
+        "sec-empty-sections",
+        "sec-short-sections",
+    }
+)
+
+
+def _extract_all_finding_excerpts(finding: dict[str, Any]) -> list[str]:
+    """Extract all clean text excerpts from a finding's evidence list for multi-target anchoring."""
+    excerpts: list[str] = []
+    for item in (finding.get("evidence") or []):
+        if not isinstance(item, str) or not item.strip():
+            continue
+        cleaned = item.strip()
+        if _DIAGNOSTIC_METRIC_RE.match(cleaned):
+            continue
+        for prefix in ("Excerpt:", "Sentence:", "Heading:", "Callout:"):
+            if cleaned.startswith(prefix):
+                cleaned = cleaned[len(prefix) :].strip()
+        cleaned = _PARA_SUFFIX_RE.sub("", cleaned).strip()
+        if cleaned and cleaned not in excerpts:
+            excerpts.append(cleaned)
+    return excerpts[:20]
+
+
 def anchor_phase3_findings(
     db: Session,
     *,
@@ -135,6 +165,30 @@ def anchor_phase3_findings(
         seen_keys.add((fid, mod))
 
         excerpt, section_hint, paragraph_hint, is_report_only = _extract_finding_excerpt_and_hints(f)
+        if not is_report_only and (fid in _MULTI_ANCHOR_FINDING_IDS or fid.startswith("struct-duplicate-")):
+            multi_excerpts = _extract_all_finding_excerpts(f)
+            if len(multi_excerpts) > 1:
+                for ex_item in multi_excerpts:
+                    cand = match_finding_to_document(
+                        document.extracted_content,
+                        finding_id=fid,
+                        analysis_module=mod,
+                        issue_category=f.get("status", "UNKNOWN"),
+                        severity=f.get("severity", "info"),
+                        excerpt=ex_item,
+                        source_format=ext,
+                        section_hint=section_hint,
+                    )
+                    row = _build_anchor_row(
+                        document_id=document.id,
+                        document_analysis_id=analysis.id,
+                        compliance_assessment_id=None,
+                        cand=cand,
+                    )
+                    db.add(row)
+                    anchors.append(row)
+                continue
+
         if is_report_only:
             cand = match_finding_to_document(
                 document.extracted_content,

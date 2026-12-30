@@ -4,6 +4,7 @@ from typing import Any
 import httpx
 
 from app.modules.citations.crossref_client import verify_doi_with_crossref
+from app.modules.citations.reference_verifier import verify_all_references
 from app.modules.nlp.text_utils import normalize_whitespace
 
 _NUMERIC_CITE_RE = re.compile(r"\[(\d+(?:\s*[-–—,]\s*\d+)*)\]")
@@ -19,6 +20,7 @@ _DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b")
 _URL_RE = re.compile(r"\bhttps?://[^\s<>\]\)]+", re.IGNORECASE)
 _YEAR_RE = re.compile(r"\b((?:19|20)\d{2}[a-z]?)\b")
 _LEADING_REF_NUM_RE = re.compile(r"^\s*(?:\[(\d+)\]|(\d+)\.)\s+(.*)$")
+_QUOTED_TITLE_RE = re.compile(r'[“"]([^"”]{4,})["”]')
 
 _NON_CITATION_PREFIXES = ("fig", "figure", "tab", "table", "eq", "equation", "sec", "section")
 
@@ -106,22 +108,40 @@ def _parse_reference_entry(raw_text: str, idx: int) -> dict[str, Any]:
     year_m = _YEAR_RE.search(body_text)
     year = year_m.group(1) if year_m else None
 
-    # Heuristic extraction of authors (text before year or first period) and title
+    # Heuristic extraction of authors, title, and venue (IEEE quoted-title, Author-Year, or sentence-split)
     authors: str | None = None
     title: str | None = None
     venue: str | None = None
 
-    if year_m:
+    quoted_m = _QUOTED_TITLE_RE.search(body_text)
+    if quoted_m:
+        title = quoted_m.group(1).strip(" ,.")
+        before_q = body_text[: quoted_m.start()].strip(" ,.")
+        if before_q:
+            authors = before_q
+        after_q = body_text[quoted_m.end() :].strip(" ,.")
+        if after_q:
+            venue = after_q
+    elif year_m:
         before_year = body_text[: year_m.start()].strip(" (,.")
-        if before_year:
-            authors = before_year
         after_year = body_text[year_m.end() :].strip(" ).,:")
-        if after_year:
+        if after_year and len(after_year.split()) >= 2:
+            if before_year:
+                authors = before_year
             parts = [p.strip() for p in re.split(r"\.\s+", after_year, maxsplit=2) if p.strip()]
             if parts:
                 title = parts[0]
             if len(parts) > 1:
                 venue = parts[1]
+        else:
+            # Year appears at the end (e.g. IEEE/numbered without quotes)
+            parts = [p.strip() for p in re.split(r"\.\s+|,\s+", before_year, maxsplit=2) if p.strip()]
+            if parts:
+                authors = parts[0]
+            if len(parts) > 1:
+                title = parts[1]
+            if len(parts) > 2:
+                venue = parts[2]
     else:
         parts = [p.strip() for p in re.split(r"\.\s+", body_text, maxsplit=2) if p.strip()]
         if parts:
@@ -132,10 +152,14 @@ def _parse_reference_entry(raw_text: str, idx: int) -> dict[str, Any]:
             venue = parts[2]
 
     incomplete_reasons: list[str] = []
+    if not authors:
+        incomplete_reasons.append("Missing author(s).")
     if not year:
         incomplete_reasons.append("Missing publication year.")
     if not title or len(title.split()) < 2:
         incomplete_reasons.append("Missing or unusually short title.")
+    if not venue and not doi and not url:
+        incomplete_reasons.append("Missing venue, publisher, or DOI/URL.")
     if len(body_text.split()) < 5:
         incomplete_reasons.append("Reference entry is too short to be complete.")
 
@@ -328,13 +352,76 @@ def analyze_citations_and_references(
     ]
     incomplete_references = [ref for ref in parsed_refs if ref["is_incomplete"]]
 
-    # Optional Crossref verification
-    if verify_external:
-        for ref in parsed_refs:
-            ext = verify_doi_with_crossref(ref["doi"], client=http_client)
-            ref["external_verification_status"] = ext["verification_status"]
-            ref["external_verification_reason"] = ext["reason"]
-            ref["external_title"] = ext["external_title"]
+    # Multi-source scholarly reference verification (every reference attempted)
+    verification_summary: dict[str, int] | None = None
+    if verify_external and parsed_refs:
+        ver_results, verification_summary = verify_all_references(parsed_refs, client=http_client)
+        for ref, vres in zip(parsed_refs, ver_results):
+            v_status = vres["verification_status"]
+            ref["external_verification_status"] = v_status
+            ref["external_verification_reason"] = vres["explanation"]
+            ref["external_title"] = (vres.get("matched_record") or {}).get("title")
+            ref["matched_record"] = vres.get("matched_record")
+            ref["mismatched_fields"] = vres.get("mismatched_fields") or []
+            ref["source_provider"] = vres.get("source_provider")
+            ref["source_url"] = vres.get("source_url")
+            ref["doi_resolves"] = vres.get("doi_resolves")
+            ref["is_cached"] = vres.get("is_cached", False)
+            ref["verified_at"] = vres.get("verified_at")
+            ref["providers_checked"] = vres.get("providers_checked") or []
+
+            if v_status == "METADATA_MISMATCH":
+                mismatched_str = "; ".join(
+                    f"{m['field']}: cited '{m.get('cited')}' vs published '{m.get('published')}'"
+                    for m in (vres.get("mismatched_fields") or [])
+                )
+                findings.append(
+                    {
+                        "module_name": "citations",
+                        "finding_id": f"ref-metadata-mismatch-{ref['ref_id']}",
+                        "status": "ISSUE",
+                        "severity": "high",
+                        "short_description": f"Reference {ref['ref_id']} has bibliographic metadata mismatch ({vres.get('source_provider') or 'Scholarly API'}).",
+                        "detailed_explanation": f"{vres['explanation']} ({mismatched_str})",
+                        "evidence": [ref["raw_text"]],
+                        "location": "References",
+                        "confidence": "high",
+                        "limitations": "Metadata comparison is based on automated scholarly API records.",
+                        "suggested_action": f"Update {ref['ref_id']} to match the published record ({mismatched_str}).",
+                    }
+                )
+            elif v_status == "CONFLICTING_RECORDS":
+                findings.append(
+                    {
+                        "module_name": "citations",
+                        "finding_id": f"ref-conflicting-{ref['ref_id']}",
+                        "status": "WARNING",
+                        "severity": "medium",
+                        "short_description": f"Conflicting scholarly records found for {ref['ref_id']}.",
+                        "detailed_explanation": vres["explanation"],
+                        "evidence": [ref["raw_text"]],
+                        "location": "References",
+                        "confidence": "medium",
+                        "limitations": "External databases returned disagreeing metadata.",
+                        "suggested_action": f"Verify the publisher's official record for {ref['ref_id']}.",
+                    }
+                )
+            elif v_status == "NOT_FOUND":
+                findings.append(
+                    {
+                        "module_name": "citations",
+                        "finding_id": f"ref-not-found-{ref['ref_id']}",
+                        "status": "WARNING",
+                        "severity": "medium",
+                        "short_description": f"Reference {ref['ref_id']} could not be matched in Crossref, OpenAlex, or Semantic Scholar.",
+                        "detailed_explanation": vres["explanation"],
+                        "evidence": [ref["raw_text"]],
+                        "location": "References",
+                        "confidence": "medium",
+                        "limitations": "An unindexed, recent, or regional publication may still be genuine.",
+                        "suggested_action": f"Double-check the title, authors, year, and DOI of {ref['ref_id']}.",
+                    }
+                )
 
     # Findings for Citations & References
     if not found_ref_section:
@@ -468,6 +555,7 @@ def analyze_citations_and_references(
         "references_section_found": found_ref_section,
         "total_references": len(parsed_refs),
         "external_verification_attempted": verify_external,
+        "verification_summary": verification_summary,
         "references": parsed_refs,
         "unused_references_count": len(unused_references),
         "incomplete_references_count": len(incomplete_references),

@@ -69,7 +69,7 @@ def test_conference_api_and_live_postgres_lifecycle(monkeypatch: pytest.MonkeyPa
         """
         dates_v1 = """
         <html><head><title>TC 2026 Dates</title></head><body>
-          <p>Paper submission deadline: December 20, 2026 at 23:59 AoE</p>
+          <p>Paper submission deadline: December 20, 2028 at 23:59 AoE</p>
         </body></html>
         """
 

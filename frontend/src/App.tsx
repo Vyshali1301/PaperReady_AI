@@ -5,6 +5,7 @@ import { AssessmentResultsPage } from "./pages/AssessmentResultsPage";
 import { AssessmentReviewPage } from "./pages/AssessmentReviewPage";
 import { AssessmentsHistoryPage } from "./pages/AssessmentsHistoryPage";
 import { ConferenceDetailPage } from "./pages/ConferenceDetailPage";
+import { ConferenceReviewWorkflowPage } from "./pages/ConferenceReviewWorkflowPage";
 import { ConferencesPage } from "./pages/ConferencesPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { NewAssessmentPage } from "./pages/NewAssessmentPage";
@@ -17,6 +18,7 @@ export function AppRoutes() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/workflow" element={<ConferenceReviewWorkflowPage />} />
         <Route path="/papers" element={<PapersPage />} />
         <Route path="/papers/:documentId" element={<PaperAnalysisPage />} />
         <Route path="/conferences" element={<ConferencesPage />} />

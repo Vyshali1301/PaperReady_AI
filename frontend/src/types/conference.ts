@@ -31,6 +31,7 @@ export interface ConferenceEditionResponse {
   edition_label: string;
   official_url: string;
   location: string | null;
+  requirements_confirmed_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -126,9 +127,20 @@ export interface ConferenceExtractionRunResponse {
   updated_at: string;
 }
 
+export interface FormattingStandardDecision {
+  standard_code: string;
+  standard_label: string;
+  selection_mode: "CONFERENCE_TEMPLATE" | "CONFERENCE_EXPLICIT" | "IEEE_DEFAULT" | "IEEE_PROVISIONAL" | string;
+  reason_message: string;
+  is_provisional: boolean;
+  has_official_template: boolean;
+  baseline_specs: Record<string, unknown>;
+}
+
 export interface ConferenceSummaryResponse {
   conference: Record<string, unknown>;
   edition: Record<string, unknown>;
+  formatting_standard?: FormattingStandardDecision | null;
   latest_extraction: Record<string, unknown> | null;
   important_dates: Array<Record<string, unknown>>;
   formatting_rules: Array<Record<string, unknown>>;
@@ -136,4 +148,22 @@ export interface ConferenceSummaryResponse {
   expired_items: Array<Record<string, unknown>>;
   uncertain_or_conflicting: Array<Record<string, unknown>>;
   sources: Array<Record<string, unknown>>;
+}
+
+export interface ConferenceAnalyzeUrlRequest {
+  official_url: string;
+  name?: string | null;
+  acronym?: string | null;
+  year?: number | null;
+  edition_label?: string;
+  additional_urls?: string[];
+}
+
+export interface ConferenceAnalyzeUrlResponse {
+  conference: ConferenceResponse;
+  edition: ConferenceEditionResponse;
+  extraction_run: ConferenceExtractionRunResponse;
+  summary: ConferenceSummaryResponse;
+  website_accessible: boolean;
+  access_error: string | null;
 }

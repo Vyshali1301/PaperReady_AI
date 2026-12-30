@@ -13,14 +13,14 @@ PaperReady AI helps students, research scholars, and researchers evaluate **DOCX
 
 | # | Module | Package | Current Status | Notes |
 |---|---|---|---|---|
-| 1 | **Document & Formatting Analysis** | `app.modules.document`, `app.modules.formatting` | `in_progress` (Partial) | DOCX/PDF upload, extraction, `abstract_word_limit`, and `file_format` checks are implemented; global font/margin/spacing checks are not yet implemented. |
-| 2 | **Figure & Table Cross-Reference Analysis** | `app.modules.figures_tables` | `implemented` | Caption extraction, numbering continuity, missing/ambiguous callouts, and DOCX/PDF annotation anchoring. |
-| 3 | **Citation & Reference Verification** | `app.modules.citations` | `implemented` | Numeric & author-year citation mapping, unused/duplicate/incomplete ref detection, optional Crossref client (`CROSSREF_ENABLED=False` by default). |
-| 4 | **Paper Structure & Section Analysis** | `app.modules.structure` | `implemented` | Heading detection, core section presence/ordering, short/empty/repeated paragraph checks. |
+| 1 | **Document & Formatting Analysis** | `app.modules.document`, `app.modules.formatting` | `implemented` (Partial spacing/page-count) | DOCX (including Strict OOXML normalization), text-based PDF extraction, page size, margins, columns, font family/size, paragraph spacing, and citation style; DOCX rendered page count and omitted line spacing remain `UNKNOWN` honestly. |
+| 2 | **Figure & Table Cross-Reference Analysis** | `app.modules.figures_tables` | `implemented` | Caption extraction, numbering continuity, missing/ambiguous callouts, `References`-section exclusion, and multi-target DOCX/PDF annotation anchoring. |
+| 3 | **Citation & Reference Verification** | `app.modules.citations` | `implemented` | Numeric & author-year citation mapping, unused/duplicate/incomplete ref detection, and 5-stage multi-source verification (Crossref, OpenAlex, Semantic Scholar, `doi.org`) with 6 statuses (`VERIFIED`, `PARTIALLY_VERIFIED`, `METADATA_MISMATCH`, `NOT_FOUND`, `CONFLICTING_RECORDS`, `VERIFICATION_UNAVAILABLE`). |
+| 4 | **Paper Structure & Section Analysis** | `app.modules.structure` | `implemented` | Hierarchy-aware heading detection, core section presence/ordering, short/empty/repeated paragraph checks. |
 | 5 | **AI-Writing Risk Analysis** | `app.modules.ai_writing` | `implemented` | Transparent stylistic risk indicators without claiming proof of AI authorship. |
 | 6 | **Figure & Image Intelligence** | `app.modules.image_analysis` | `planned` (Unsupported) | Embedded PDF image counting & scanned-page detection exist; image DPI, resolution, and legibility analysis are not implemented. |
-| 7 | **Conference Requirement Intelligence** | `app.modules.conference` | `implemented` | SSRF-hardened fetcher (pinned-IP HTTPS, DNS rebinding & redirect protection), deadline/timezone/formatting/submission extraction, refresh diffing. |
-| 8 | **Publication Readiness & Compliance Engine** | `app.modules.compliance`, `app.modules.recommendations` | `implemented` | Deterministic `phase5-v1` evaluator (`PASS`, `ISSUE`, `WARNING`, `UNKNOWN`, `NOT_APPLICABLE`), readiness categories, snapshots, comparison, JSON reports. |
+| 7 | **Conference Requirement Intelligence** | `app.modules.conference` | `implemented` | SSRF-hardened fetcher (pinned-IP HTTPS, DNS rebinding & redirect protection), deadline/timezone/formatting/submission extraction, slide-template exclusion, and `IEEE (Default Baseline)` fallback. |
+| 8 | **Publication Readiness & Compliance Engine** | `app.modules.compliance`, `app.modules.recommendations` | `implemented` | Deterministic `phase5-v1` evaluator (`PASS`, `ISSUE`, `WARNING`, `UNKNOWN`, `NOT_APPLICABLE`), reconciled readiness breakdown (`primary` vs `advisory_warnings`), double-blind metadata/header/cue checks, snapshots, comparison, JSON reports. |
 
 ---
 
@@ -28,7 +28,7 @@ PaperReady AI helps students, research scholars, and researchers evaluate **DOCX
 
 - **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, React Router, `pdfjs-dist`, Vitest
 - **Backend:** Python 3.12.10, FastAPI, Pydantic v2, `python-docx`, `lxml`, PyMuPDF (`pymupdf`), Pillow
-- **Database:** PostgreSQL, SQLAlchemy 2.0, Alembic (`20261211_0010 (head)`)
+- **Database:** PostgreSQL, SQLAlchemy 2.0, Alembic (`20261228_0011 (head)`)
 
 For architecture, roadmap, reviewer pipeline, and evaluation details, see:
 - [docs/architecture.md](docs/architecture.md)
@@ -92,6 +92,8 @@ npm.cmd run build
 
 - **No OCR:** Scanned or image-only PDF pages are detected and skipped (`SKIPPED_UNSUPPORTED`) rather than fabricated.
 - **No Image Quality Inspection:** Module 6 (`image_analysis`) is a planned placeholder; DPI/resolution checks are not implemented.
-- **Partial Formatting Checks:** Global DOCX/PDF layout formatting (margins, fonts, line spacing) is not inspected in Phase 3.
+- **Partial DOCX Layout Checks:** DOCX XML has no visual layout engine, so exact rendered `page_count` remains `UNKNOWN` (`page_count_verifiable: false`) and `line_spacing` remains `UNKNOWN` when omitted from styles/paragraphs.
+- **External Reference Verification:** Live checks depend on Crossref, OpenAlex, Semantic Scholar, and `doi.org` availability and rate limits; `NOT_FOUND` indicates no automated match was found and is never proof of fabrication.
+- **Double-Blind Anonymization Scope:** Checks DOCX core properties, headers/footers, XML revision/comment authors, and pre-abstract affiliation/email cues; cannot inspect author names embedded inside raster figures or full-body self-citations.
 - **Single-User Local Deployment:** No user authentication or multi-tenant account isolation is implemented; ownership is scoped per `document_id`.
 - **Desktop Office Viewers:** Reviewed DOCX/PDF files are verified programmatically via `python-docx`, `zipfile`, and `pymupdf`, and in Chromium via `pdfjs-dist`; desktop Microsoft Word / Adobe Acrobat rendering is not automated.

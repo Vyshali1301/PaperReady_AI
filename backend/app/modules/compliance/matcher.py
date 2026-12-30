@@ -7,6 +7,9 @@ def extract_paper_properties(doc: Any, analysis: Any) -> dict[str, Any]:
     and Phase 3 DocumentAnalysis for deterministic compliance matching.
     """
     doc_meta = getattr(doc, "document_metadata", None) or {}
+    extracted_content = getattr(doc, "extracted_content", None) or {}
+    formatting_profile = extracted_content.get("formatting_profile") or {}
+    paragraphs = extracted_content.get("paragraphs") or []
     section_result = getattr(analysis, "section_result", None) or {}
     structure_result = getattr(analysis, "structure_result", None) or {}
     cross_ref_result = getattr(analysis, "cross_reference_result", None) or {}
@@ -22,6 +25,13 @@ def extract_paper_properties(doc: Any, analysis: Any) -> dict[str, Any]:
             abstract_heading = sec.get("heading_text")
             break
 
+    has_keywords = any(
+        isinstance(p.get("text"), str)
+        and any(kw in p["text"].lower()[:40] for kw in ("keywords", "index terms", "key words"))
+        for p in paragraphs[:40]
+    )
+    total_word_count = sum(len((p.get("text") or "").split()) for p in paragraphs)
+
     file_ext = (getattr(doc, "file_extension", "") or "").strip().lower()
     if file_ext and not file_ext.startswith("."):
         file_ext = f".{file_ext}"
@@ -34,8 +44,13 @@ def extract_paper_properties(doc: Any, analysis: Any) -> dict[str, Any]:
         "file_size": getattr(doc, "file_size", None),
         "metadata_author": doc_meta.get("author"),
         "metadata_last_modified_by": doc_meta.get("last_modified_by"),
+        "anonymization_signals": extracted_content.get("anonymization_signals") or {},
         "abstract_word_count": abstract_word_count,
         "abstract_heading": abstract_heading,
+        "total_word_count": total_word_count,
+        "has_keywords": has_keywords,
+        "detected_citation_style": citations_result.get("detected_style"),
+        "formatting_profile": formatting_profile,
         "expected_sections_status": structure_result.get("expected_sections_status", {}),
         "cross_ref_summary": cross_ref_result.get("summary", {}),
         "unreferenced_figures": cross_ref_result.get("unreferenced_figures", []),

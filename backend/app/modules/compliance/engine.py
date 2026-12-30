@@ -8,6 +8,8 @@ from app.modules.compliance.rules import (
     build_intrinsic_paper_findings,
     evaluate_normalized_requirement,
 )
+from app.modules.conference.standard_selector import select_formatting_standard
+from app.modules.formatting import evaluate_formatting_against_standard
 from app.modules.recommendations import generate_recommendations
 
 
@@ -16,15 +18,20 @@ def run_compliance_evaluation(
     document: Any,
     document_analysis: Any,
     conference_requirements: list[Any],
+    latest_extraction_run: Any | None = None,
     rule_version: str = COMPLIANCE_RULE_VERSION,
 ) -> dict[str, Any]:
     """
     Execute the deterministic Phase 5 compliance, recommendation, and readiness pipeline.
 
-    Returns snapshots, findings, recommendations, and readiness dictionary.
+    Returns snapshots, findings, recommendations, formatting_standard, and readiness dictionary.
     """
     paper_props = extract_paper_properties(document, document_analysis)
     normalized_reqs = [normalize_conference_requirement(req) for req in conference_requirements]
+    standard_decision = select_formatting_standard(
+        latest_run=latest_extraction_run,
+        requirements=conference_requirements,
+    )
 
     has_explicit_anon = any(
         nr.requirement_key == "anonymization_instruction" and nr.verification_status == "VERIFIED"
@@ -59,12 +66,20 @@ def run_compliance_evaluation(
         for nr in normalized_reqs
     ]
     findings.extend(build_intrinsic_paper_findings(paper_props, rule_version=rule_version))
+    findings.extend(
+        evaluate_formatting_against_standard(
+            paper_props,
+            standard_decision,
+            rule_version=rule_version,
+        )
+    )
 
     recommendations = generate_recommendations(findings, rule_version=rule_version)
     readiness = evaluate_readiness(findings, rule_version=rule_version)
 
     return {
         "rule_version": rule_version,
+        "formatting_standard": standard_decision.to_dict(),
         "requirement_snapshots": requirement_snapshots,
         "findings": findings,
         "recommendations": recommendations,

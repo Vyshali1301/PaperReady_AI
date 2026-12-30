@@ -38,6 +38,7 @@ class ParsedConferencePage:
     visible_word_count: int
     is_likely_js_rendered: bool
     limitations: list[str]
+    template_links: tuple[tuple[str, str], ...] = ()  # (url, label)
 
 
 def classify_page_type(url: str, link_text: str = "") -> str:
@@ -106,11 +107,13 @@ def parse_conference_html(
                 seen_blocks.add(joined)
                 text_blocks.append(joined)
 
-    # Discover relevant same-origin links
+    # Discover relevant same-origin links and downloadable template links
     base_parts = urlsplit(url)
     base_host = (base_parts.hostname or "").lower()
     discovered_links: list[tuple[str, str]] = []
+    template_links: list[tuple[str, str]] = []
     seen_links: set[str] = {url}
+    seen_templates: set[str] = set()
 
     for anchor in soup.find_all("a", href=True):
         href = anchor["href"].strip()
@@ -120,15 +123,26 @@ def parse_conference_html(
         parts = urlsplit(resolved)
         if parts.scheme.lower() not in ("http", "https"):
             continue
+        anchor_text = normalize_whitespace(anchor.get_text(" ", strip=True))
+        combined = f"{resolved} {anchor_text}".lower()
+        lower_path = (parts.path or "").lower()
+
+        if lower_path.endswith((".docx", ".dotx", ".pdf", ".zip", ".tex")):
+            if any(
+                kw in combined
+                for kw in ("template", "format", "style", "author", "ieee", "acm", "springer", "lncs", "kit")
+            ) and resolved not in seen_templates:
+                seen_templates.add(resolved)
+                template_links.append((resolved, anchor_text or resolved.rsplit("/", 1)[-1]))
+            continue
+
         if (parts.hostname or "").lower() != base_host:
             continue
         if resolved in seen_links:
             continue
-        if resolved.lower().endswith((".pdf", ".zip", ".docx", ".doc", ".png", ".jpg", ".jpeg")):
+        if lower_path.endswith((".doc", ".png", ".jpg", ".jpeg")):
             continue
 
-        anchor_text = normalize_whitespace(anchor.get_text(" ", strip=True))
-        combined = f"{resolved} {anchor_text}".lower()
         if any(kw in combined for kw in RELEVANT_LINK_KEYWORDS):
             seen_links.add(resolved)
             discovered_links.append((resolved, classify_page_type(resolved, anchor_text)))
@@ -154,4 +168,5 @@ def parse_conference_html(
         visible_word_count=visible_words,
         is_likely_js_rendered=is_js_spa,
         limitations=limitations,
+        template_links=tuple(template_links),
     )

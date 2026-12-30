@@ -63,6 +63,18 @@ export interface RecommendationResponse {
   created_at: string;
 }
 
+export interface ReadinessBreakdown {
+  confirmed_issues: number;
+  conference_warnings: number;
+  intrinsic_warnings: number;
+  advisory_warnings: number;
+  advisory_passes: number;
+  primary_passes: number;
+  unknown_checks: number;
+  not_applicable: number;
+  total_detailed_warnings: number;
+}
+
 export interface ReadinessAssessmentResponse {
   id: string;
   assessment_id: string;
@@ -73,6 +85,7 @@ export interface ReadinessAssessmentResponse {
   warning_count: number;
   unknown_count: number;
   not_applicable_count: number;
+  breakdown?: ReadinessBreakdown | null;
   critical_issues: string[] | null;
   unresolved_requirements: string[] | null;
   limitations: string[] | null;
@@ -131,9 +144,12 @@ export interface ComplianceReportResponse {
   document: Record<string, unknown>;
   conference: Record<string, unknown>;
   requirement_snapshots: Array<Record<string, unknown>>;
+  formatting_standard?: Record<string, unknown> | null;
   findings_by_category: Record<string, Array<Record<string, unknown>>>;
   recommendations_by_priority: Record<string, Array<Record<string, unknown>>>;
   readiness: Record<string, unknown> | null;
+  reference_verification_summary?: Record<string, unknown> | null;
+  reference_verifications?: Array<Record<string, unknown>>;
   unknown_and_unevaluable: Array<Record<string, unknown>>;
   evidence_references: Array<Record<string, unknown>>;
   limitations: string[];

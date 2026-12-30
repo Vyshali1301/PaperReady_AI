@@ -46,10 +46,22 @@ class Settings(BaseSettings):
     MAX_DOCX_UNCOMPRESSED_SIZE_MB: int = 100
     MAX_DOCX_ARCHIVE_FILES: int = 500
 
-    CROSSREF_ENABLED: bool = False
+    CROSSREF_ENABLED: bool = True
     CROSSREF_BASE_URL: str = "https://api.crossref.org"
     CROSSREF_MAILTO: str | None = None
-    CROSSREF_TIMEOUT_SECONDS: float = 5.0
+    CROSSREF_TIMEOUT_SECONDS: float = 6.0
+
+    OPENALEX_ENABLED: bool = True
+    OPENALEX_BASE_URL: str = "https://api.openalex.org"
+    SEMANTIC_SCHOLAR_ENABLED: bool = True
+    SEMANTIC_SCHOLAR_BASE_URL: str = "https://api.semanticscholar.org/graph/v1"
+    SEMANTIC_SCHOLAR_API_KEY: str | None = None
+    DOI_RESOLVER_ENABLED: bool = True
+    DOI_RESOLVER_BASE_URL: str = "https://doi.org"
+    REFERENCE_VERIFY_TIMEOUT_SECONDS: float = 6.0
+    REFERENCE_VERIFY_MAX_RETRIES: int = 2
+    REFERENCE_VERIFY_RATE_LIMIT_RPS: float = 5.0
+    REFERENCE_VERIFY_CACHE_TTL_SECONDS: int = 86400
 
     CONFERENCE_FETCH_TIMEOUT_SECONDS: float = 10.0
     CONFERENCE_MAX_RESPONSE_BYTES: int = 2 * 1024 * 1024

@@ -1,10 +1,12 @@
 import uuid
 
-from fastapi import APIRouter, Body, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.schemas.conference import (
+    ConferenceAnalyzeUrlRequest,
+    ConferenceAnalyzeUrlResponse,
     ConferenceCreateRequest,
     ConferenceDeleteResponse,
     ConferenceEditionCreateRequest,
@@ -19,6 +21,8 @@ from app.schemas.conference import (
     ConferenceUpdateRequest,
 )
 from app.services.conference_service import (
+    analyze_conference_url,
+    confirm_edition_requirements,
     create_conference,
     create_edition,
     delete_conference,
@@ -31,10 +35,27 @@ from app.services.conference_service import (
     list_edition_sources,
     list_extraction_runs,
     run_edition_extraction,
+    submit_manual_guidelines,
     update_conference,
 )
 
 router = APIRouter(prefix="/conferences", tags=["Conferences"])
+
+
+@router.post("/analyze-url", response_model=ConferenceAnalyzeUrlResponse, status_code=status.HTTP_200_OK)
+def analyze_conference_by_url(
+    payload: ConferenceAnalyzeUrlRequest,
+    db: Session = Depends(get_db),
+) -> ConferenceAnalyzeUrlResponse:
+    result = analyze_conference_url(db, payload)
+    return ConferenceAnalyzeUrlResponse(
+        conference=ConferenceResponse.model_validate(result["conference"]),
+        edition=ConferenceEditionResponse.model_validate(result["edition"]),
+        extraction_run=ConferenceExtractionRunResponse.model_validate(result["extraction_run"]),
+        summary=ConferenceSummaryResponse(**result["summary"]),
+        website_accessible=result["website_accessible"],
+        access_error=result["access_error"],
+    )
 
 
 @router.post("", response_model=ConferenceResponse, status_code=status.HTTP_201_CREATED)
@@ -214,3 +235,41 @@ def read_edition_summary(
 ) -> ConferenceSummaryResponse:
     summary = get_edition_summary(db, conference_id, edition_id)
     return ConferenceSummaryResponse(**summary)
+
+
+@router.post(
+    "/{conference_id}/editions/{edition_id}/manual-guidelines",
+    response_model=ConferenceSummaryResponse,
+)
+async def upload_manual_guidelines(
+    conference_id: uuid.UUID,
+    edition_id: uuid.UUID,
+    guidelines_text: str | None = Form(default=None),
+    template_file: UploadFile | None = File(default=None),
+    db: Session = Depends(get_db),
+) -> ConferenceSummaryResponse:
+    template_bytes = await template_file.read() if template_file is not None else None
+    template_filename = template_file.filename if template_file is not None else None
+    submit_manual_guidelines(
+        db,
+        conference_id,
+        edition_id,
+        guidelines_text=guidelines_text,
+        template_bytes=template_bytes,
+        template_filename=template_filename,
+    )
+    summary = get_edition_summary(db, conference_id, edition_id)
+    return ConferenceSummaryResponse(**summary)
+
+
+@router.post(
+    "/{conference_id}/editions/{edition_id}/confirm",
+    response_model=ConferenceEditionResponse,
+)
+def confirm_requirements(
+    conference_id: uuid.UUID,
+    edition_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> ConferenceEditionResponse:
+    edition = confirm_edition_requirements(db, conference_id, edition_id)
+    return ConferenceEditionResponse.model_validate(edition)

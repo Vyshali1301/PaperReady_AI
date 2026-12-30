@@ -142,6 +142,7 @@ def create_and_run_assessment(
             document=doc,
             document_analysis=doc_analysis,
             conference_requirements=current_requirements,
+            latest_extraction_run=latest_run,
             rule_version=settings.COMPLIANCE_RULE_VERSION,
         )
 

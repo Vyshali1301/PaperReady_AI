@@ -1,3 +1,4 @@
+from collections import Counter
 import re
 from typing import Any
 
@@ -62,13 +63,51 @@ def extract_pdf_content(
         p_idx = 0
         order = 0
         current_section: str | None = None
+        font_family_counts: Counter[str] = Counter()
+        font_size_counts: Counter[float] = Counter()
+        two_col_hits = 0
+        single_col_hits = 0
+        first_page_size_in: tuple[float, float] | None = None
 
         for zero_idx in range(page_count):
             page_num = zero_idx + 1
             page = doc.load_page(zero_idx)
             rect = page.rect
+            if first_page_size_in is None:
+                first_page_size_in = (round(float(rect.width) / 72.0, 2), round(float(rect.height) / 72.0, 2))
             page_images = len(page.get_images(full=False))
             total_images += page_images
+
+            # Inspect font spans and column layout from PyMuPDF dict
+            text_dict = page.get_text("dict") or {}
+            mid_x = float(rect.width) / 2.0
+            left_blocks = 0
+            right_blocks = 0
+            for blk_d in text_dict.get("blocks", []):
+                if blk_d.get("type") != 0:
+                    continue
+                bbox = blk_d.get("bbox")
+                if bbox and len(bbox) == 4:
+                    bx0, _, bx1, _ = bbox
+                    if bx1 < mid_x + 15:
+                        left_blocks += 1
+                    elif bx0 > mid_x - 15:
+                        right_blocks += 1
+                for line_d in blk_d.get("lines", []):
+                    for span_d in line_d.get("spans", []):
+                        stext = (span_d.get("text") or "").strip()
+                        if not stext:
+                            continue
+                        fname = span_d.get("font")
+                        fsize = span_d.get("size")
+                        if fname:
+                            font_family_counts[str(fname)] += len(stext)
+                        if fsize:
+                            font_size_counts[round(float(fsize), 1)] += len(stext)
+            if left_blocks >= 2 and right_blocks >= 2:
+                two_col_hits += 1
+            elif left_blocks + right_blocks > 0:
+                single_col_hits += 1
 
             # Sort blocks top-to-bottom, left-to-right for deterministic reading order
             raw_blocks = page.get_text("blocks") or []
@@ -185,6 +224,38 @@ def extract_pdf_content(
     if non_empty_paragraphs == 0 and not has_scanned_pages:
         warnings.append("PDF contains no extractable text.")
 
+    pdf_w_in, pdf_h_in = first_page_size_in if first_page_size_in else (None, None)
+    pdf_page_size_label: str | None = None
+    if pdf_w_in is not None and pdf_h_in is not None:
+        if abs(pdf_w_in - 8.5) <= 0.15 and abs(pdf_h_in - 11.0) <= 0.15:
+            pdf_page_size_label = "US Letter"
+        elif abs(pdf_w_in - 8.27) <= 0.15 and abs(pdf_h_in - 11.69) <= 0.15:
+            pdf_page_size_label = "A4"
+        else:
+            pdf_page_size_label = f"{pdf_w_in}x{pdf_h_in} in"
+
+    pdf_col_count = 2 if two_col_hits > 0 and two_col_hits >= single_col_hits else 1
+    formatting_profile: dict[str, Any] = {
+        "source_format": "pdf",
+        "page_size": pdf_page_size_label,
+        "width_in": pdf_w_in,
+        "height_in": pdf_h_in,
+        "margins_in": None,
+        "margins_verifiable": False,
+        "column_count": pdf_col_count,
+        "column_layout": "double-column" if pdf_col_count >= 2 else "single-column",
+        "column_spacing_in": None,
+        "dominant_font_family": font_family_counts.most_common(1)[0][0] if font_family_counts else None,
+        "dominant_font_size_pt": font_size_counts.most_common(1)[0][0] if font_size_counts else None,
+        "font_families": [k for k, _ in font_family_counts.most_common(5)],
+        "font_sizes_pt": [k for k, _ in font_size_counts.most_common(5)],
+        "line_spacing": None,
+        "line_spacing_verifiable": False,
+        "page_count": page_count,
+        "page_count_verifiable": page_count > 0,
+        "equation_count": None,
+    }
+
     content: dict[str, Any] = {
         "pages": pages,
         "paragraphs": paragraphs,
@@ -208,6 +279,7 @@ def extract_pdf_content(
             "scanned_page_count": len(scanned_pages),
             "embedded_image_count": total_images,
         },
+        "formatting_profile": formatting_profile,
         "warnings": warnings,
         "limitations": PDF_EXTRACTION_LIMITATIONS,
     }

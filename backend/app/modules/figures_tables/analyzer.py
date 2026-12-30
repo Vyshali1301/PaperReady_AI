@@ -5,8 +5,10 @@ from typing import Any
 
 from PIL import Image, UnidentifiedImageError
 
+_NUM_TOKEN = r"(?:\d+(?:\.\d+)*|[A-Za-z]\.\d+|[IVXLCDM]+)"
+
 _FIGURE_CAPTION_RE = re.compile(
-    r"^(?:Figure|Fig\.?)\s+(\d+|[A-Za-z]?\d+)(?:\s*[:.\-\u2013\u2014]\s*|\s+)(.*)$",
+    rf"^(?:Figure|Fig\.?)\s+({_NUM_TOKEN})(?:\s*[:.\-\u2013\u2014]\s*|\s+)(.*)$",
     re.IGNORECASE,
 )
 _UNNUMBERED_FIG_CAPTION_RE = re.compile(
@@ -14,7 +16,7 @@ _UNNUMBERED_FIG_CAPTION_RE = re.compile(
     re.IGNORECASE,
 )
 _TABLE_CAPTION_RE = re.compile(
-    r"^(?:Table|Tab\.?)\s+(\d+|[A-Za-z]?\d+)(?:\s*[:.\-\u2013\u2014]\s*|\s+)(.*)$",
+    rf"^(?:Table|Tab\.?)\s+({_NUM_TOKEN})(?:\s*[:.\-\u2013\u2014]\s*|\s+)(.*)$",
     re.IGNORECASE,
 )
 _UNNUMBERED_TBL_CAPTION_RE = re.compile(
@@ -23,22 +25,24 @@ _UNNUMBERED_TBL_CAPTION_RE = re.compile(
 )
 
 _FIG_REF_RE = re.compile(
-    r"\b(Figures?|Figs?\.?)\s+(\d+(?:\s*(?:[-–—,]|\band\b)\s*\d+)*)",
+    rf"\b(Figures?|Figs?\.?)\s+({_NUM_TOKEN}(?:\s*(?:[-–—,]|\band\b)\s*{_NUM_TOKEN})*)",
     re.IGNORECASE,
 )
 _TBL_REF_RE = re.compile(
-    r"\b(Tables?|Tabs?\.?)\s+(\d+(?:\s*(?:[-–—,]|\band\b)\s*\d+)*)",
+    rf"\b(Tables?|Tabs?\.?)\s+({_NUM_TOKEN}(?:\s*(?:[-–—,]|\band\b)\s*{_NUM_TOKEN})*)",
     re.IGNORECASE,
 )
 
+_ROMAN_RE = re.compile(r"^[IVXLCDM]+$", re.IGNORECASE)
+
 
 def _expand_number_list(expr: str) -> tuple[list[str], bool]:
-    """Expand '1, 2' or '1-3' into ['1', '2', '3']; return (numbers, is_ambiguous)."""
+    """Expand '1, 2', '1.1, 1.2', 'I, II', or '1-3'; return (numbers, is_ambiguous)."""
     numbers: list[str] = []
     ambiguous = False
     parts = re.split(r"\s*,\s*|\s+and\s+", expr.strip(), flags=re.IGNORECASE)
     for part in parts:
-        part = part.strip()
+        part = part.strip().rstrip(".")
         if not part:
             continue
         range_match = re.match(r"^(\d+)\s*[-–—]\s*(\d+)$", part)
@@ -48,8 +52,10 @@ def _expand_number_list(expr: str) -> tuple[list[str], bool]:
                 numbers.extend(str(n) for n in range(start, end + 1))
             else:
                 ambiguous = True
-        elif part.isdigit():
+        elif re.match(r"^(?:\d+(?:\.\d+)*|[A-Za-z]\.\d+)$", part):
             numbers.append(part)
+        elif _ROMAN_RE.match(part):
+            numbers.append(part.upper())
         else:
             ambiguous = True
     return numbers, ambiguous
@@ -252,6 +258,15 @@ def analyze_figures_tables_and_crossrefs(
         )
 
     if len(tables) > len(table_captions):
+        tbl_evidence = [f"tables={len(tables)}", f"table_captions={len(table_captions)}"]
+        for t in tables:
+            first_cell = next(
+                (c.get("text", "").strip() for c in (t.get("cells") or []) if (c.get("text") or "").strip()),
+                None,
+            )
+            if first_cell:
+                tbl_evidence.insert(0, first_cell)
+                break
         findings.append(
             {
                 "module_name": "figures_tables",
@@ -260,11 +275,11 @@ def analyze_figures_tables_and_crossrefs(
                 "severity": "medium",
                 "short_description": f"Detected {len(tables)} table(s) but only {len(table_captions)} table caption(s).",
                 "detailed_explanation": "One or more tables lack an identifiable 'Table N:' caption paragraph.",
-                "evidence": [f"tables={len(tables)}", f"table_captions={len(table_captions)}"],
+                "evidence": tbl_evidence,
                 "location": "Tables",
                 "confidence": "medium",
                 "limitations": "Captions placed inside table header rows are not treated as separate caption paragraphs.",
-                "suggested_action": "Add a numbered caption above each table (e.g., 'Table 1: ...').",
+                "suggested_action": "Add a numbered caption above each table (e.g., 'Table 1: ...' or 'TABLE I: ...').",
             }
         )
 
@@ -344,13 +359,25 @@ def analyze_figures_tables_and_crossrefs(
     references: list[dict[str, Any]] = []
     referenced_fig_nums: set[str] = set()
     referenced_tbl_nums: set[str] = set()
+    in_references_section = False
 
     for para in paragraphs:
         p_idx = para.get("index", 0)
-        if p_idx in caption_paragraph_indices:
-            continue
         text = (para.get("text") or "").strip()
         if not text:
+            continue
+
+        section_name = str(para.get("section") or "").strip().lower()
+        is_heading = bool(para.get("is_heading")) or str(para.get("style") or "").lower().startswith("heading")
+        if re.match(r"^(?:\d+(?:\.\d+)*\.?\s+)?(references|bibliography|works\s+cited)\s*:?$", text, re.IGNORECASE):
+            in_references_section = True
+            continue
+        if is_heading and in_references_section and re.match(r"^(?:appendix|acknowledg(?:e)?ments?)\b", text, re.IGNORECASE):
+            in_references_section = False
+        if in_references_section or section_name in {"references", "bibliography", "works cited"}:
+            continue
+
+        if p_idx in caption_paragraph_indices:
             continue
 
         for match in _FIG_REF_RE.finditer(text):
@@ -462,6 +489,11 @@ def analyze_figures_tables_and_crossrefs(
         )
 
     if unreferenced_figures:
+        unref_fig_evidence = [
+            fc["full_text"]
+            for fc in figure_captions
+            if fc["number"] in unreferenced_figures
+        ] or [f"Figure {n}" for n in unreferenced_figures]
         findings.append(
             {
                 "module_name": "cross_references",
@@ -470,15 +502,20 @@ def analyze_figures_tables_and_crossrefs(
                 "severity": "medium",
                 "short_description": f"Unreferenced figure(s): {', '.join(unreferenced_figures)}.",
                 "detailed_explanation": "Extracted figure caption(s) were never cited in the body text.",
-                "evidence": [f"Figure {n}" for n in unreferenced_figures],
-                "location": "Body text",
+                "evidence": unref_fig_evidence,
+                "location": "Figure captions",
                 "confidence": "high",
                 "limitations": "Indirect mentions without numbers (e.g., 'the figure above') are not matched.",
-                "suggested_action": "Reference every figure explicitly in the manuscript text.",
+                "suggested_action": "Reference every figure explicitly in the manuscript text (e.g., 'Fig. 1.1 shows...').",
             }
         )
 
     if unreferenced_tables:
+        unref_tbl_evidence = [
+            tc["full_text"]
+            for tc in table_captions
+            if tc["number"] in unreferenced_tables
+        ] or [f"Table {n}" for n in unreferenced_tables]
         findings.append(
             {
                 "module_name": "cross_references",
@@ -487,8 +524,8 @@ def analyze_figures_tables_and_crossrefs(
                 "severity": "medium",
                 "short_description": f"Unreferenced table(s): {', '.join(unreferenced_tables)}.",
                 "detailed_explanation": "Extracted table caption(s) were never cited in the body text.",
-                "evidence": [f"Table {n}" for n in unreferenced_tables],
-                "location": "Body text",
+                "evidence": unref_tbl_evidence,
+                "location": "Table captions",
                 "confidence": "high",
                 "limitations": "Indirect mentions without numbers (e.g., 'the table below') are not matched.",
                 "suggested_action": "Reference every table explicitly in the manuscript text.",

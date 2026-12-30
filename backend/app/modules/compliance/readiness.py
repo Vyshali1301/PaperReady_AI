@@ -14,12 +14,39 @@ def evaluate_readiness(
     Categories: NOT_READY, NEEDS_REVIEW, READY_WITH_LIMITATIONS, READY.
     Never converts UNKNOWN to PASS and never invents numeric scores or percentages.
     """
+    def _is_advisory_baseline(f: dict[str, Any]) -> bool:
+        return (
+            f.get("category") == "formatting_baseline"
+            and (f.get("comparison_details") or {}).get("selection_mode") in ("IEEE_DEFAULT", "IEEE_PROVISIONAL")
+        )
+
     pass_count = sum(1 for f in findings if f["status"] == "PASS")
-    issue_count = sum(1 for f in findings if f["status"] == "ISSUE")
-    warning_count = sum(1 for f in findings if f["status"] == "WARNING")
+    issue_count = sum(1 for f in findings if f["status"] == "ISSUE" and not _is_advisory_baseline(f))
+    warning_count = sum(1 for f in findings if f["status"] == "WARNING" and not _is_advisory_baseline(f))
     unknown_count = sum(1 for f in findings if f["status"] == "UNKNOWN")
     not_applicable_count = sum(1 for f in findings if f["status"] == "NOT_APPLICABLE")
     total_applicable = pass_count + issue_count + warning_count + unknown_count
+
+    advisory_warnings = sum(1 for f in findings if f["status"] == "WARNING" and _is_advisory_baseline(f))
+    advisory_passes = sum(1 for f in findings if f["status"] == "PASS" and _is_advisory_baseline(f))
+    primary_passes = pass_count - advisory_passes
+    intrinsic_warnings = sum(
+        1
+        for f in findings
+        if f["status"] == "WARNING" and f.get("category") == "intrinsic_manuscript_quality"
+    )
+    conference_warnings = warning_count - intrinsic_warnings
+    breakdown = {
+        "confirmed_issues": issue_count,
+        "conference_warnings": conference_warnings,
+        "intrinsic_warnings": intrinsic_warnings,
+        "advisory_warnings": advisory_warnings,
+        "advisory_passes": advisory_passes,
+        "primary_passes": primary_passes,
+        "unknown_checks": unknown_count,
+        "not_applicable": not_applicable_count,
+        "total_detailed_warnings": warning_count + advisory_warnings,
+    }
 
     critical_issues = [
         f"{f['requirement_key']}: {f['explanation']}"
@@ -74,4 +101,5 @@ def evaluate_readiness(
         "limitations": limitations,
         "explanation": explanation,
         "rule_version": rule_version,
+        "breakdown": breakdown,
     }

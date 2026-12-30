@@ -207,16 +207,28 @@ def evaluate_normalized_requirement(
 
         author_meta = paper_props.get("metadata_author")
         mod_by_meta = paper_props.get("metadata_last_modified_by")
+        anon_signals = paper_props.get("anonymization_signals") or {}
+        hf_texts = anon_signals.get("header_footer_texts") or []
+        xml_authors = anon_signals.get("xml_comment_authors") or []
+        visible_cues = anon_signals.get("visible_author_cues") or []
+
         meta_ev = [
             {
                 "conference_evidence_id": None,
                 "document_analysis_id": paper_props.get("document_analysis_id"),
                 "evidence_type": "document_metadata",
                 "source_reference": f"document:{paper_props.get('document_id')}:core_properties",
-                "excerpt": f"author={author_meta!r}, last_modified_by={mod_by_meta!r}",
+                "excerpt": (
+                    f"author={author_meta!r}, last_modified_by={mod_by_meta!r}, "
+                    f"headers_footers={len(hf_texts)}, xml_authors={xml_authors!r}, visible_cues={len(visible_cues)}"
+                ),
             }
         ]
         exposed = [k for k, v in (("author", author_meta), ("last_modified_by", mod_by_meta)) if v]
+        if xml_authors:
+            exposed.append("revision_or_comment_author")
+        if visible_cues:
+            exposed.append("visible_email_or_affiliation")
         if exposed:
             is_explicit = (
                 norm_req.requirement_key == "anonymization_instruction"
@@ -227,11 +239,15 @@ def evaluate_normalized_requirement(
                 status="ISSUE" if is_explicit else "WARNING",
                 severity="high" if is_explicit else "medium",
                 explanation=(
-                    f"DOCX core properties contain identifying metadata ({', '.join(exposed)}) "
+                    f"Document properties or visible pre-abstract text contain potential author-identifying signals ({', '.join(exposed)}) "
                     "while the conference specifies double-blind/anonymized review."
                 ),
-                actual_value={"exposed_metadata_fields": exposed},
-                limitation="Body-text author names, headers/footers, and hidden XML properties are not inspected in Phase 5.",
+                actual_value={
+                    "exposed_metadata_fields": exposed,
+                    "header_footer_count": len(hf_texts),
+                    "visible_author_cues": visible_cues,
+                },
+                limitation="Core properties, headers/footers, XML revision authors, and pre-abstract affiliation/email cues are checked; embedded images and full-body self-citations are not verified.",
                 extra_evidence=meta_ev,
             )
 
@@ -239,13 +255,313 @@ def evaluate_normalized_requirement(
             rule_id="RULE_ANONYMIZATION_METADATA",
             status="PASS",
             severity="info",
-            explanation="No author or last_modified_by metadata was found in DOCX core properties.",
-            actual_value={"exposed_metadata_fields": []},
-            limitation="Only DOCX core properties (author, last_modified_by) are checked; body text and headers are not verified for author identity.",
+            explanation="No author, last_modified_by, XML revision author, or visible affiliation/email cues were detected in inspected metadata or pre-abstract blocks.",
+            actual_value={"exposed_metadata_fields": [], "header_footer_count": len(hf_texts)},
+            limitation="Inspected core properties, headers/footers, and pre-abstract blocks; embedded images and full-body self-citations are not verified.",
             extra_evidence=meta_ev,
         )
 
-    # 6. Non-manuscript / unsupported requirements
+    # 6. Conference-specific formatting & layout requirements
+    if norm_req.evaluable and norm_req.category == "formatting":
+        profile = paper_props.get("formatting_profile") or {}
+        exp = norm_req.expected_value or {}
+        doc_ev = [
+            {
+                "conference_evidence_id": None,
+                "document_analysis_id": paper_props.get("document_analysis_id"),
+                "evidence_type": "document_formatting",
+                "source_reference": f"document:{paper_props.get('document_id')}:formatting_profile",
+                "excerpt": f"source_format={profile.get('source_format')}",
+            }
+        ]
+
+        if norm_req.requirement_key == "paper_word_limit" and isinstance(exp.get("max_words"), int):
+            max_w = exp["max_words"]
+            actual_w = int(paper_props.get("total_word_count") or 0)
+            diff = actual_w - max_w
+            return _result(
+                rule_id="RULE_PAPER_WORD_LIMIT",
+                status="PASS" if diff <= 0 else "ISSUE",
+                severity="info" if diff <= 0 else "high",
+                explanation=(
+                    f"Manuscript word count ({actual_w}) is within the limit of {max_w} words."
+                    if diff <= 0
+                    else f"Manuscript word count ({actual_w}) exceeds the conference limit of {max_w} words by {diff} words."
+                ),
+                actual_value={"total_word_count": actual_w, "unit": "words"},
+                extra_evidence=doc_ev,
+            )
+
+        if norm_req.requirement_key in ("max_page_count", "page_limit", "page_count_range"):
+            if not profile.get("page_count_verifiable") or profile.get("page_count") is None:
+                return _result(
+                    rule_id="RULE_PAGE_LIMIT",
+                    status="UNKNOWN",
+                    severity="info",
+                    explanation="Exact rendered page count cannot be verified from DOCX XML without a layout engine.",
+                    actual_value={"page_count": None, "source_format": profile.get("source_format")},
+                    limitation="Upload a PDF copy or check rendered page count in Word before submission.",
+                    extra_evidence=doc_ev,
+                )
+            actual_p = int(profile["page_count"])
+            max_p = exp.get("max_pages") or exp.get("pages")
+            min_p = exp.get("min_pages")
+            if max_p is not None and actual_p > int(max_p):
+                return _result(
+                    rule_id="RULE_PAGE_LIMIT",
+                    status="ISSUE",
+                    severity="high",
+                    explanation=f"PDF has {actual_p} pages, exceeding the conference limit of {max_p} pages.",
+                    actual_value={"page_count": actual_p},
+                    extra_evidence=doc_ev,
+                )
+            if min_p is not None and actual_p < int(min_p):
+                return _result(
+                    rule_id="RULE_PAGE_LIMIT",
+                    status="ISSUE",
+                    severity="medium",
+                    explanation=f"PDF has {actual_p} pages, below the minimum of {min_p} pages.",
+                    actual_value={"page_count": actual_p},
+                    extra_evidence=doc_ev,
+                )
+            return _result(
+                rule_id="RULE_PAGE_LIMIT",
+                status="PASS",
+                severity="info",
+                explanation=f"PDF page count ({actual_p}) satisfies the conference page requirement.",
+                actual_value={"page_count": actual_p},
+                extra_evidence=doc_ev,
+            )
+
+        if norm_req.requirement_key == "paper_size" and exp.get("paper_size"):
+            actual_ps = profile.get("page_size")
+            expected_ps = str(exp["paper_size"])
+            if not actual_ps:
+                return _result(
+                    rule_id="RULE_PAPER_SIZE",
+                    status="UNKNOWN",
+                    severity="info",
+                    explanation="Manuscript paper size could not be determined.",
+                    extra_evidence=doc_ev,
+                )
+            ok = actual_ps.lower() == expected_ps.lower()
+            return _result(
+                rule_id="RULE_PAPER_SIZE",
+                status="PASS" if ok else "ISSUE",
+                severity="info" if ok else "medium",
+                explanation=(
+                    f"Paper size '{actual_ps}' matches conference requirement '{expected_ps}'."
+                    if ok
+                    else f"Paper size is '{actual_ps}', whereas conference requires '{expected_ps}'."
+                ),
+                actual_value={"paper_size": actual_ps},
+                extra_evidence=doc_ev,
+            )
+
+        if norm_req.requirement_key == "column_layout" and exp.get("column_layout"):
+            actual_col = profile.get("column_layout")
+            expected_col = str(exp["column_layout"])
+            if not actual_col:
+                return _result(
+                    rule_id="RULE_COLUMN_LAYOUT",
+                    status="UNKNOWN",
+                    severity="info",
+                    explanation="Manuscript column layout could not be determined.",
+                    extra_evidence=doc_ev,
+                )
+            ok = actual_col == expected_col
+            return _result(
+                rule_id="RULE_COLUMN_LAYOUT",
+                status="PASS" if ok else "ISSUE",
+                severity="info" if ok else "medium",
+                explanation=(
+                    f"Column layout '{actual_col}' matches conference requirement '{expected_col}'."
+                    if ok
+                    else f"Manuscript uses '{actual_col}' layout, whereas conference requires '{expected_col}'."
+                ),
+                actual_value={"column_layout": actual_col},
+                extra_evidence=doc_ev,
+            )
+
+        if norm_req.requirement_key == "font_family" and exp.get("font_family"):
+            actual_f = profile.get("dominant_font_family")
+            expected_f = str(exp["font_family"])
+            if not actual_f:
+                return _result(
+                    rule_id="RULE_FONT_FAMILY",
+                    status="UNKNOWN",
+                    severity="info",
+                    explanation="Dominant font family could not be determined.",
+                    extra_evidence=doc_ev,
+                )
+            ok = expected_f.lower() in actual_f.lower() or actual_f.lower() in expected_f.lower()
+            return _result(
+                rule_id="RULE_FONT_FAMILY",
+                status="PASS" if ok else "ISSUE",
+                severity="info" if ok else "medium",
+                explanation=(
+                    f"Dominant font '{actual_f}' matches conference requirement '{expected_f}'."
+                    if ok
+                    else f"Dominant font is '{actual_f}', whereas conference specifies '{expected_f}'."
+                ),
+                actual_value={"font_family": actual_f},
+                extra_evidence=doc_ev,
+            )
+
+        if norm_req.requirement_key == "font_size" and exp.get("font_size") is not None:
+            actual_pt = profile.get("dominant_font_size_pt")
+            expected_pt = float(exp["font_size"])
+            if actual_pt is None:
+                return _result(
+                    rule_id="RULE_FONT_SIZE",
+                    status="UNKNOWN",
+                    severity="info",
+                    explanation="Dominant font size could not be determined.",
+                    extra_evidence=doc_ev,
+                )
+            ok = abs(float(actual_pt) - expected_pt) <= 0.6
+            return _result(
+                rule_id="RULE_FONT_SIZE",
+                status="PASS" if ok else "ISSUE",
+                severity="info" if ok else "medium",
+                explanation=(
+                    f"Dominant font size ({actual_pt} pt) matches conference requirement ({expected_pt} pt)."
+                    if ok
+                    else f"Dominant font size is {actual_pt} pt, whereas conference requires {expected_pt} pt."
+                ),
+                actual_value={"font_size_pt": actual_pt},
+                extra_evidence=doc_ev,
+            )
+
+        if norm_req.requirement_key == "line_spacing" and exp.get("line_spacing") is not None:
+            if not profile.get("line_spacing_verifiable") or profile.get("line_spacing") is None:
+                return _result(
+                    rule_id="RULE_LINE_SPACING",
+                    status="UNKNOWN",
+                    severity="info",
+                    explanation="Line spacing could not be reliably verified from this document format.",
+                    extra_evidence=doc_ev,
+                )
+            actual_ls = float(profile["line_spacing"])
+            expected_ls = float(exp["line_spacing"]) if isinstance(exp["line_spacing"], (int, float)) else None
+            if expected_ls is None:
+                return _result(
+                    rule_id="RULE_LINE_SPACING",
+                    status="UNKNOWN",
+                    severity="info",
+                    explanation="Conference line spacing value could not be compared numerically.",
+                    actual_value={"line_spacing": actual_ls},
+                    extra_evidence=doc_ev,
+                )
+            ok = abs(actual_ls - expected_ls) <= 0.15
+            return _result(
+                rule_id="RULE_LINE_SPACING",
+                status="PASS" if ok else "ISSUE",
+                severity="info" if ok else "medium",
+                explanation=(
+                    f"Line spacing ({actual_ls}) matches conference requirement ({expected_ls})."
+                    if ok
+                    else f"Line spacing is {actual_ls}, whereas conference requires {expected_ls}."
+                ),
+                actual_value={"line_spacing": actual_ls},
+                extra_evidence=doc_ev,
+            )
+
+        if norm_req.requirement_key == "page_margins":
+            if not profile.get("margins_verifiable"):
+                return _result(
+                    rule_id="RULE_PAGE_MARGINS",
+                    status="UNKNOWN",
+                    severity="info",
+                    explanation="Page margins cannot be reliably verified from this file format.",
+                    extra_evidence=doc_ev,
+                )
+            actual_m = profile.get("margins_in") or {}
+            if "margin" in exp:
+                target_in = float(exp["margin"])
+                if exp.get("unit") == "cm":
+                    target_in = round(target_in / 2.54, 2)
+                elif exp.get("unit") == "mm":
+                    target_in = round(target_in / 25.4, 2)
+                expected_m = {s: target_in for s in ("top_in", "bottom_in", "left_in", "right_in")}
+            else:
+                expected_m = exp
+            mismatches = [
+                f"{s}={actual_m.get(s)} in (expected {expected_m.get(s)} in)"
+                for s in ("top_in", "bottom_in", "left_in", "right_in")
+                if actual_m.get(s) is not None and expected_m.get(s) is not None and abs(float(actual_m[s]) - float(expected_m[s])) > 0.15
+            ]
+            return _result(
+                rule_id="RULE_PAGE_MARGINS",
+                status="ISSUE" if mismatches else "PASS",
+                severity="medium" if mismatches else "info",
+                explanation=(
+                    f"Document margins differ from conference requirement: {', '.join(mismatches)}."
+                    if mismatches
+                    else "Document margins match conference requirements within tolerance."
+                ),
+                actual_value=actual_m,
+                extra_evidence=doc_ev,
+            )
+
+        if norm_req.requirement_key == "citation_style" and exp.get("citation_style"):
+            actual_cite = paper_props.get("detected_citation_style") or "unknown"
+            exp_style_str = str(exp["citation_style"]).lower()
+            expected_kind = "numeric" if any(k in exp_style_str for k in ("ieee", "number", "vancouver")) else "author_year"
+            if actual_cite == "unknown":
+                return _result(
+                    rule_id="RULE_CITATION_STYLE",
+                    status="UNKNOWN",
+                    severity="info",
+                    explanation="In-text citation style could not be determined.",
+                    extra_evidence=doc_ev,
+                )
+            ok = actual_cite == expected_kind
+            return _result(
+                rule_id="RULE_CITATION_STYLE",
+                status="PASS" if ok else "ISSUE",
+                severity="info" if ok else "medium",
+                explanation=(
+                    f"Detected '{actual_cite}' citations match conference style '{exp['citation_style']}'."
+                    if ok
+                    else f"Detected '{actual_cite}' citations, whereas conference specifies '{exp['citation_style']}'."
+                ),
+                actual_value={"detected_citation_style": actual_cite},
+                extra_evidence=doc_ev,
+            )
+
+        if norm_req.requirement_key == "required_sections" and exp.get("sections"):
+            sec_status = paper_props.get("expected_sections_status") or {}
+            missing = [s for s in exp["sections"] if sec_status.get(s) is False]
+            return _result(
+                rule_id="RULE_REQUIRED_SECTIONS",
+                status="ISSUE" if missing else "PASS",
+                severity="high" if missing else "info",
+                explanation=(
+                    f"Missing required conference section(s): {', '.join(missing)}."
+                    if missing
+                    else "All conference-required sections were detected."
+                ),
+                actual_value={"missing_sections": missing},
+                extra_evidence=doc_ev,
+            )
+
+        if norm_req.requirement_key == "keywords_requirements":
+            has_kw = bool(paper_props.get("has_keywords"))
+            return _result(
+                rule_id="RULE_KEYWORDS_REQUIRED",
+                status="PASS" if has_kw else "ISSUE",
+                severity="info" if has_kw else "medium",
+                explanation=(
+                    "Keywords / Index Terms block detected."
+                    if has_kw
+                    else "No Keywords / Index Terms block was detected, though required by conference guidelines."
+                ),
+                actual_value={"has_keywords": has_kw},
+                extra_evidence=doc_ev,
+            )
+
+    # 7. Non-manuscript / unsupported requirements
     if norm_req.requirement_key in NON_MANUSCRIPT_KEYS:
         return _result(
             rule_id="RULE_NON_MANUSCRIPT_REQUIREMENT",

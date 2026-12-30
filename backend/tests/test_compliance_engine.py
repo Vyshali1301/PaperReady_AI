@@ -71,16 +71,16 @@ def _analysis(*, abstract_words: int | None = 120, findings: list | None = None)
 
 
 def test_normalization_preserves_unsupported_and_ambiguous_requirements() -> None:
-    page_req = _req(
+    tmpl_req = _req(
         category="formatting",
-        key="max_page_count",
-        raw_text="Up to 8 pages.",
-        norm={"max_pages": 8},
+        key="template_or_style",
+        raw_text="Use the official conference LaTeX/Word template.",
+        norm={"templates": ["IEEE"]},
         status="VERIFIED",
     )
-    nr = normalize_conference_requirement(page_req)
+    nr = normalize_conference_requirement(tmpl_req)
     assert nr.evaluable is False
-    assert "formatting" in (nr.unsupported_reason or "").lower()
+    assert "visual inspection" in (nr.unsupported_reason or "").lower()
 
     uncertain_abs = _req(
         category="formatting",

@@ -54,7 +54,7 @@ def test_alembic_initial_migration_loads_and_has_single_head() -> None:
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
-    assert heads == ["20261211_0010"]
+    assert heads == ["20261228_0011"]
 
 
 def test_postgresql_live_connection_if_available() -> None:

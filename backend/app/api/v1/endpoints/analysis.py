@@ -16,8 +16,10 @@ from app.schemas.analysis import (
     WritingRiskAnalysisResponse,
 )
 from app.services.analysis_service import (
+    get_document_reference_verifications,
     get_latest_analysis_for_document,
     run_document_analysis,
+    verify_document_references,
 )
 
 router = APIRouter(prefix="/documents/{document_id}", tags=["Document Analysis"])
@@ -153,3 +155,64 @@ def get_writing_risk_analysis(
         writing_risk_result=analysis.writing_risk_result,
         findings=_filter_findings(analysis.findings, {"ai_writing"}),
     )
+
+
+def _serialize_verification_row(row) -> dict:
+    matched = row.matched_record if isinstance(row.matched_record, dict) else None
+    identity_evidence = matched.get("_identity_evidence") if matched else None
+    return {
+        "id": str(row.id),
+        "ref_id": row.ref_id,
+        "ref_index": row.ref_index,
+        "raw_text": row.raw_text,
+        "extracted_title": row.extracted_title,
+        "extracted_authors": row.extracted_authors,
+        "extracted_year": row.extracted_year,
+        "extracted_doi": row.extracted_doi,
+        "verification_status": row.verification_status,
+        "matched_record": matched,
+        "identity_evidence": identity_evidence,
+        "mismatched_fields": row.mismatched_fields or [],
+        "source_provider": row.source_provider,
+        "source_url": row.source_url,
+        "doi_resolves": row.doi_resolves,
+        "explanation": row.explanation,
+        "providers_checked": row.providers_checked or [],
+        "is_cached": row.is_cached,
+        "verified_at": row.verified_at.isoformat() if row.verified_at else None,
+    }
+
+
+@router.post("/references/verify")
+def verify_all_document_references(
+    document_id: uuid.UUID,
+    use_cache: bool = True,
+    retry_incomplete_only: bool = False,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Verify every extracted reference against Crossref, OpenAlex, Semantic Scholar, and DOI resolver."""
+    result = verify_document_references(
+        db,
+        document_id,
+        use_cache=use_cache,
+        retry_incomplete_only=retry_incomplete_only,
+    )
+    return {
+        "document_id": str(document_id),
+        "summary": result["summary"],
+        "items": [_serialize_verification_row(r) for r in result["items"]],
+    }
+
+
+@router.get("/references/verifications")
+def list_document_reference_verifications(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Retrieve persisted reference verification records and summary counts."""
+    result = get_document_reference_verifications(db, document_id)
+    return {
+        "document_id": str(document_id),
+        "summary": result["summary"],
+        "items": [_serialize_verification_row(r) for r in result["items"]],
+    }

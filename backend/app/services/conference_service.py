@@ -32,8 +32,14 @@ from app.modules.conference import (
     parse_conference_html,
     validate_public_http_url,
 )
+from app.modules.conference.html_parser import ParsedConferencePage
+from app.modules.conference.template_inspector import (
+    fetch_and_inspect_template_url,
+    inspect_docx_template_bytes,
+)
 from app.modules.conference.url_security import ResolverFn
 from app.schemas.conference import (
+    ConferenceAnalyzeUrlRequest,
     ConferenceCreateRequest,
     ConferenceEditionCreateRequest,
     ConferenceUpdateRequest,
@@ -392,8 +398,40 @@ def run_edition_extraction(
         db.refresh(run)
         return run
 
+    # Inspect up to 2 discovered DOCX/DOTX official templates
+    inspected_templates: set[str] = set()
+    for cand in list(all_candidates):
+        if len(inspected_templates) >= 2:
+            break
+        if cand.get("requirement_key") == "official_template_url":
+            tmpl_info = cand.get("normalized_value") or {}
+            tmpl_url = tmpl_info.get("url")
+            if isinstance(tmpl_url, str) and tmpl_url not in inspected_templates:
+                inspected_templates.add(tmpl_url)
+                tmpl_cands, tmpl_lims = fetch_and_inspect_template_url(
+                    tmpl_url,
+                    label=tmpl_info.get("label"),
+                    resolver=resolver,
+                    custom_client=custom_client,
+                )
+                all_candidates.extend(tmpl_cands)
+                all_limitations.extend(tmpl_lims)
+                if tmpl_cands:
+                    _upsert_source(
+                        db,
+                        edition_id=edition_id,
+                        url=tmpl_url,
+                        page_type="template",
+                        page_title=tmpl_info.get("label") or "Official Template",
+                        http_status=200,
+                        fetch_status=SourceFetchStatus.FETCHED.value,
+                        fetched_at=datetime.now(timezone.utc),
+                        error_message=None,
+                    )
+
     is_partial = len(failed_urls) > 0
     run.status = ExtractionRunStatus.PARTIAL.value if is_partial else ExtractionRunStatus.COMPLETED.value
+    run.limitations = all_limitations or None
 
     consolidated = consolidate_and_detect_conflicts(all_candidates)
 
@@ -580,3 +618,220 @@ def get_edition_summary(
         latest_run=latest_run,
         requirements=requirements,
     )
+
+
+def confirm_edition_requirements(
+    db: Session,
+    conference_id: uuid.UUID,
+    edition_id: uuid.UUID,
+) -> ConferenceEdition:
+    """Record explicit student confirmation of the conference edition's requirements."""
+    edition = get_edition_by_id(db, conference_id, edition_id)
+    edition.requirements_confirmed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(edition)
+    return edition
+
+
+def submit_manual_guidelines(
+    db: Session,
+    conference_id: uuid.UUID,
+    edition_id: uuid.UUID,
+    *,
+    guidelines_text: str | None = None,
+    template_bytes: bytes | None = None,
+    template_filename: str | None = None,
+) -> ConferenceExtractionRun:
+    """Extract and promote requirements from manually provided guidelines text or DOCX template."""
+    edition = get_edition_by_id(db, conference_id, edition_id)
+    if not (guidelines_text and guidelines_text.strip()) and not template_bytes:
+        raise AppError(
+            "Provide either guidelines text or an official DOCX template file.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="manual_input_required",
+        )
+
+    now = datetime.now(timezone.utc)
+    prev_run_count = db.execute(
+        select(func.count()).select_from(ConferenceExtractionRun).where(
+            ConferenceExtractionRun.edition_id == edition_id
+        )
+    ).scalar_one()
+
+    run = ConferenceExtractionRun(
+        id=uuid.uuid4(),
+        edition_id=edition_id,
+        run_number=int(prev_run_count) + 1,
+        status=ExtractionRunStatus.PROCESSING.value,
+        is_refresh=True,
+        reference_timestamp=now,
+        timezone_assumptions=dict(DEFAULT_TIMEZONE_ASSUMPTIONS),
+        started_at=now,
+    )
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+
+    all_candidates: list[dict[str, Any]] = []
+    all_limitations: list[str] = []
+
+    if guidelines_text and guidelines_text.strip():
+        blocks = [line.strip() for line in guidelines_text.splitlines() if line.strip()]
+        manual_url = f"manual-guidelines://{edition.id}"
+        parsed = ParsedConferencePage(
+            url=manual_url,
+            page_type="manual_guidelines",
+            page_title="Manual Author Guidelines",
+            headings=[],
+            text_blocks=blocks,
+            table_rows=[],
+            discovered_links=[],
+            visible_word_count=sum(len(b.split()) for b in blocks),
+            is_likely_js_rendered=False,
+            limitations=[],
+        )
+        all_candidates.extend(
+            extract_deadlines_from_page(parsed, reference_timestamp=now, retrieved_at=now)
+        )
+        all_candidates.extend(extract_formatting_from_page(parsed, retrieved_at=now))
+        all_candidates.extend(extract_submission_requirements_from_page(parsed, retrieved_at=now))
+        for cand in all_candidates:
+            cand["extraction_method"] = "manual_guidelines"
+
+    if template_bytes:
+        fname = template_filename or "official_template.docx"
+        tmpl_cands, tmpl_lims = inspect_docx_template_bytes(
+            template_bytes,
+            source_url=f"manual-template://{fname}",
+            source_title=f"Manual Template ({fname})",
+            retrieved_at=now,
+            extraction_method="manual_template_upload",
+        )
+        all_candidates.extend(tmpl_cands)
+        all_limitations.extend(tmpl_lims)
+
+    consolidated = consolidate_and_detect_conflicts(all_candidates)
+    for item in consolidated:
+        req_row = ConferenceRequirement(
+            id=uuid.uuid4(),
+            edition_id=edition_id,
+            extraction_run_id=run.id,
+            category=item["category"],
+            requirement_key=item["requirement_key"],
+            raw_text=item["raw_text"],
+            normalized_value=item["normalized_value"],
+            value_fingerprint=item["value_fingerprint"],
+            unit=item["unit"],
+            conditions=item["conditions"],
+            verification_status=item["verification_status"],
+            is_current=True,
+        )
+        db.add(req_row)
+        for ev in item["evidence"]:
+            db.add(
+                ConferenceEvidence(
+                    id=uuid.uuid4(),
+                    requirement_id=req_row.id,
+                    source_id=None,
+                    source_url=ev["source_url"],
+                    source_page_title=ev["source_page_title"],
+                    retrieved_at=ev["retrieved_at"],
+                    supporting_excerpt=ev["supporting_excerpt"],
+                    extraction_method=ev["extraction_method"],
+                    notes=ev["notes"],
+                )
+            )
+
+    run.pages_attempted = 1
+    run.pages_succeeded = 1
+    run.status = ExtractionRunStatus.COMPLETED.value
+    run.limitations = all_limitations or None
+    run.completed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+def analyze_conference_url(
+    db: Session,
+    payload: ConferenceAnalyzeUrlRequest,
+    *,
+    resolver: ResolverFn | None = None,
+    custom_client: httpx.Client | None = None,
+) -> dict[str, Any]:
+    """Conference-first entrypoint: validate URL, register/reuse conference + edition, extract, and summarize."""
+    validated = validate_public_http_url(payload.official_url, resolver=resolver)
+    existing_conf = db.execute(
+        select(Conference)
+        .options(selectinload(Conference.editions))
+        .where(Conference.canonical_url_key == validated.canonical_key)
+    ).scalar_one_or_none()
+
+    if existing_conf is None:
+        inferred_name = (payload.name or "").strip() or (validated.hostname or "Conference").replace("www.", "")
+        existing_conf = create_conference(
+            db,
+            ConferenceCreateRequest(
+                name=inferred_name,
+                official_url=validated.url,
+                acronym=payload.acronym,
+                year=payload.year,
+                edition_label=payload.edition_label or (str(payload.year) if payload.year else "2026"),
+            ),
+            resolver=resolver,
+        )
+        edition = existing_conf.editions[0]
+    else:
+        edition_label = (payload.edition_label or "").strip()
+        edition = next(
+            (
+                e
+                for e in existing_conf.editions
+                if e.year == payload.year and (not edition_label or e.edition_label == edition_label)
+            ),
+            existing_conf.editions[0] if existing_conf.editions else None,
+        )
+        if edition is None:
+            edition = create_edition(
+                db,
+                existing_conf.id,
+                ConferenceEditionCreateRequest(
+                    year=payload.year,
+                    edition_label=edition_label or "2026",
+                    official_url=validated.url,
+                ),
+                resolver=resolver,
+            )
+
+    run = run_edition_extraction(
+        db,
+        existing_conf.id,
+        edition.id,
+        is_refresh=True,
+        additional_urls=payload.additional_urls,
+        resolver=resolver,
+        custom_client=custom_client,
+    )
+
+    # Refresh conference name from homepage title if it was auto-inferred from hostname
+    if not payload.name:
+        sources = list_edition_sources(db, existing_conf.id, edition.id)
+        homepage_src = next((s for s in sources if s.page_type == "homepage" and s.page_title), None)
+        if homepage_src and homepage_src.page_title and existing_conf.name == (validated.hostname or "").replace("www.", ""):
+            existing_conf.name = homepage_src.page_title[:255]
+            db.commit()
+
+    conf_refreshed = get_conference_by_id(db, existing_conf.id)
+    edition_refreshed = get_edition_by_id(db, existing_conf.id, edition.id)
+    summary = get_edition_summary(db, existing_conf.id, edition.id)
+    website_accessible = run.status in (ExtractionRunStatus.COMPLETED.value, ExtractionRunStatus.PARTIAL.value)
+    access_error = None if website_accessible else (run.error_message or "; ".join(run.limitations or []) or "Conference website could not be reached.")
+
+    return {
+        "conference": conf_refreshed,
+        "edition": edition_refreshed,
+        "extraction_run": run,
+        "summary": summary,
+        "website_accessible": website_accessible,
+        "access_error": access_error,
+    }

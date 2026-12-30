@@ -61,6 +61,27 @@ def build_compliance_report(
         recommendations_by_priority.setdefault(rec.priority, []).append(r_dict)
 
     readiness = assessment.readiness
+    advisory_warnings = sum(
+        1
+        for f in assessment.findings
+        if f.status == "WARNING"
+        and f.category == "formatting_baseline"
+        and isinstance(f.comparison_details, dict)
+        and f.comparison_details.get("selection_mode") in ("IEEE_DEFAULT", "IEEE_PROVISIONAL")
+    )
+    advisory_passes = sum(
+        1
+        for f in assessment.findings
+        if f.status == "PASS"
+        and f.category == "formatting_baseline"
+        and isinstance(f.comparison_details, dict)
+        and f.comparison_details.get("selection_mode") in ("IEEE_DEFAULT", "IEEE_PROVISIONAL")
+    )
+    intrinsic_warnings = sum(
+        1
+        for f in assessment.findings
+        if f.status == "WARNING" and f.category == "intrinsic_manuscript_quality"
+    )
     readiness_dict = (
         {
             "overall_category": readiness.overall_category,
@@ -75,10 +96,37 @@ def build_compliance_report(
             "limitations": readiness.limitations or [],
             "explanation": readiness.explanation,
             "rule_version": readiness.rule_version,
+            "breakdown": {
+                "confirmed_issues": readiness.issue_count,
+                "conference_warnings": max(0, readiness.warning_count - intrinsic_warnings),
+                "intrinsic_warnings": intrinsic_warnings,
+                "advisory_warnings": advisory_warnings,
+                "advisory_passes": advisory_passes,
+                "primary_passes": max(0, readiness.pass_count - advisory_passes),
+                "unknown_checks": readiness.unknown_count,
+                "not_applicable": readiness.not_applicable_count,
+                "total_detailed_warnings": readiness.warning_count + advisory_warnings,
+            },
         }
         if readiness
         else None
     )
+
+    # Extract formatting standard metadata from persisted formatting_baseline findings
+    formatting_standard_info: dict[str, Any] | None = None
+    for f in assessment.findings:
+        if f.category == "formatting_baseline" and isinstance(f.comparison_details, dict):
+            formatting_standard_info = {
+                "formatting_standard": f.comparison_details.get("formatting_standard"),
+                "selection_mode": f.comparison_details.get("selection_mode"),
+                "is_provisional": f.comparison_details.get("is_provisional"),
+            }
+            break
+
+    doc_analysis = getattr(assessment, "document_analysis", None)
+    refs_result = (getattr(doc_analysis, "references_result", None) or {}) if doc_analysis else {}
+    ref_verification_summary = refs_result.get("verification_summary")
+    ref_verifications = refs_result.get("references") or []
 
     return {
         "assessment_metadata": {
@@ -105,9 +153,12 @@ def build_compliance_report(
             "edition_label": edition.edition_label,
         },
         "requirement_snapshots": assessment.requirement_snapshots or [],
+        "formatting_standard": formatting_standard_info,
         "findings_by_category": findings_by_category,
         "recommendations_by_priority": recommendations_by_priority,
         "readiness": readiness_dict,
+        "reference_verification_summary": ref_verification_summary,
+        "reference_verifications": ref_verifications,
         "unknown_and_unevaluable": unknown_or_unevaluable,
         "evidence_references": evidence_references,
         "limitations": (readiness.limitations or []) if readiness else [],

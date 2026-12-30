@@ -149,10 +149,11 @@ def _resolve_annotation_context(
     anchors = list(db.execute(anchor_stmt.order_by(DocumentLocationAnchor.created_at.asc())).scalars())
 
     inputs: list[AnnotationInput] = []
-    seen_finding_keys: set[tuple[str, str]] = set()
+    seen_anchor_targets: set[tuple[str, str, int | None, int | None, str | None]] = set()
     included_phase3_ids: set[str] = set()
     for a in anchors:
-        if (a.finding_id, a.analysis_module) in seen_finding_keys:
+        target_key = (a.finding_id, a.analysis_module, a.paragraph_index, a.page_number, a.exact_excerpt)
+        if target_key in seen_anchor_targets:
             continue
         if a.finding_id in phase3_map:
             f = phase3_map[a.finding_id]
@@ -179,7 +180,7 @@ def _resolve_annotation_context(
             suggested = None
             f_status = a.issue_category
 
-        seen_finding_keys.add((a.finding_id, a.analysis_module))
+        seen_anchor_targets.add(target_key)
         inputs.append(
             AnnotationInput(
                 anchor_id=str(a.id),

@@ -1,5 +1,7 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from "./apiClient";
+import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "./apiClient";
 import type {
+  ConferenceAnalyzeUrlRequest,
+  ConferenceAnalyzeUrlResponse,
   ConferenceCreateRequest,
   ConferenceDeleteResponse,
   ConferenceEditionCreateRequest,
@@ -129,6 +131,45 @@ export const conferenceService = {
   ): Promise<ConferenceSummaryResponse> {
     return apiGet<ConferenceSummaryResponse>(
       `/api/v1/conferences/${conferenceId}/editions/${editionId}/summary`,
+      signal,
+    );
+  },
+
+  analyzeUrl(
+    payload: ConferenceAnalyzeUrlRequest,
+    signal?: AbortSignal,
+  ): Promise<ConferenceAnalyzeUrlResponse> {
+    return apiPost<ConferenceAnalyzeUrlResponse>("/api/v1/conferences/analyze-url", payload, signal);
+  },
+
+  submitManualGuidelines(
+    conferenceId: string,
+    editionId: string,
+    params: { guidelinesText?: string; templateFile?: File | null },
+    signal?: AbortSignal,
+  ): Promise<ConferenceSummaryResponse> {
+    const form = new FormData();
+    if (params.guidelinesText?.trim()) {
+      form.append("guidelines_text", params.guidelinesText);
+    }
+    if (params.templateFile) {
+      form.append("template_file", params.templateFile);
+    }
+    return apiUpload<ConferenceSummaryResponse>(
+      `/api/v1/conferences/${conferenceId}/editions/${editionId}/manual-guidelines`,
+      form,
+      signal,
+    );
+  },
+
+  confirmRequirements(
+    conferenceId: string,
+    editionId: string,
+    signal?: AbortSignal,
+  ): Promise<ConferenceEditionResponse> {
+    return apiPost<ConferenceEditionResponse>(
+      `/api/v1/conferences/${conferenceId}/editions/${editionId}/confirm`,
+      {},
       signal,
     );
   },

@@ -16,6 +16,7 @@ import { useSystemStatus } from "../../hooks/useSystemStatus";
 
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/workflow", label: "Start Review", icon: ClipboardCheck, end: true },
   { to: "/papers", label: "My Papers", icon: FileText, end: false },
   { to: "/conferences", label: "Conferences", icon: Globe, end: false },
   { to: "/assessments/new", label: "Run Assessment", icon: ClipboardCheck, end: true },

@@ -14,6 +14,7 @@ from docx.oxml.ns import qn
 from lxml import etree
 
 from app.models.annotation import AnnotationStatus
+from app.modules.document.ooxml_compat import prepare_docx_for_processing
 
 SEVERITY_HIGHLIGHT_MAP: dict[str, str] = {
     "high": "red",
@@ -289,7 +290,8 @@ def generate_annotated_docx(
     Generate a separate reviewed DOCX with Word highlights and comments.
     Never modifies `original_docx_bytes`.
     """
-    doc = Document(io.BytesIO(original_docx_bytes))
+    pkg = prepare_docx_for_processing(original_docx_bytes)
+    doc = Document(io.BytesIO(pkg.raw_bytes))
     comments_part, comments_root, next_cid = _get_or_create_comments_root(doc)
     created_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 

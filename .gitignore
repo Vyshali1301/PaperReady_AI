@@ -43,6 +43,8 @@ storage/processed/*
 !storage/processed/.gitkeep
 storage/reports/*
 !storage/reports/.gitkeep
+backend/storage/*
+!backend/storage/.gitkeep
 
 # Local Databases & Backups
 *.db

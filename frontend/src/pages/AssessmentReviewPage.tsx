@@ -147,6 +147,7 @@ export function AssessmentReviewPage() {
     artifactAnnotations,
     anchorsRes.data?.items ?? [],
     analysisRes.data?.findings ?? [],
+    assessment.data?.findings ?? [],
   );
   const selectedFinding =
     unifiedFindings.find((f) => f.finding_id === selectedFindingId) ?? null;

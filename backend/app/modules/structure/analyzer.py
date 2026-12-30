@@ -18,6 +18,26 @@ OPTIONAL_SECTIONS = (
     "acknowledgements",
 )
 
+CANONICAL_ORDER_RANKS: dict[str, int] = {
+    "abstract": 0,
+    "introduction": 1,
+    "background": 2,
+    "related_work": 2,
+    "system_overview": 2,
+    "methodology": 3,
+    "system_design": 3,
+    "experimental_setup": 3,
+    "implementation": 3,
+    "results": 4,
+    "results_and_discussion": 4,
+    "discussion": 5,
+    "conclusion": 6,
+    "future_work": 6,
+    "acknowledgements": 7,
+    "references": 8,
+}
+
+# Preserve CANONICAL_ORDER list for any external callers
 CANONICAL_ORDER = [
     "abstract",
     "introduction",
@@ -34,15 +54,16 @@ SECTION_ALIASES: dict[str, str] = {
     "abstract": "abstract",
     "summary": "abstract",
     "introduction": "introduction",
-    "overview": "introduction",
     "background and introduction": "introduction",
+    "system overview": "system_overview",
+    "overview": "system_overview",
     "related work": "related_work",
     "related works": "related_work",
     "related studies": "related_work",
     "literature review": "related_work",
     "prior work": "related_work",
     "state of the art": "related_work",
-    "background": "related_work",
+    "background": "background",
     "methodology": "methodology",
     "methods": "methodology",
     "method": "methodology",
@@ -52,7 +73,9 @@ SECTION_ALIASES: dict[str, str] = {
     "proposed approach": "methodology",
     "approach": "methodology",
     "system architecture": "methodology",
-    "experimental setup": "methodology",
+    "system design": "system_design",
+    "implementation": "implementation",
+    "experimental setup": "experimental_setup",
     "design and implementation": "methodology",
     "results": "results",
     "experimental results": "results",
@@ -60,8 +83,8 @@ SECTION_ALIASES: dict[str, str] = {
     "evaluation": "results",
     "findings": "results",
     "results and analysis": "results",
+    "results and discussion": "results_and_discussion",
     "discussion": "discussion",
-    "results and discussion": "discussion",
     "analysis and discussion": "discussion",
     "limitations and discussion": "discussion",
     "conclusion": "conclusion",
@@ -69,6 +92,7 @@ SECTION_ALIASES: dict[str, str] = {
     "conclusion and future work": "conclusion",
     "conclusions and future work": "conclusion",
     "summary and conclusion": "conclusion",
+    "future work": "future_work",
     "references": "references",
     "bibliography": "references",
     "works cited": "references",
@@ -81,9 +105,13 @@ SECTION_ALIASES: dict[str, str] = {
 }
 
 _NUMBER_PREFIX_RE = re.compile(
-    r"^(?:section\s+)?(?:\d+(?:\.\d+)*\.?|[IVX]+\.|[A-Z]\.)\s+",
+    r"^(?:section\s+)?(?:\d+(?:\.\d+)*\s*\.?|[IVX]+\s*\.|[A-Z]\s*\.)\s+",
     re.IGNORECASE,
 )
+_INLINE_ABSTRACT_RE = re.compile(r"^abstract\s*(?:[\u2014\u2013\-:]|\.{1,2})\s*(.+)$", re.IGNORECASE)
+_LETTER_SUBSECTION_RE = re.compile(r"^[A-Z]\s*\.\s+\S")
+_DECIMAL_SUBSECTION_RE = re.compile(r"^\d+\.\d+(?:\.\d+)*\.?\s+\S")
+_NUMBERED_ITEM_RE = re.compile(r"^\d+\.\s+\S")
 
 
 def _strip_heading_numbering(text: str) -> str:
@@ -91,43 +119,74 @@ def _strip_heading_numbering(text: str) -> str:
     return re.sub(r"[:.\-]+$", "", stripped).strip()
 
 
-def _canonicalize_heading(text: str) -> tuple[str | None, str]:
+def _canonicalize_heading(text: str, *, is_top_level: bool = True) -> tuple[str | None, str]:
     cleaned = _strip_heading_numbering(text).lower()
     cleaned = normalize_whitespace(cleaned)
     if cleaned in SECTION_ALIASES:
         return SECTION_ALIASES[cleaned], "detected"
-    for alias, canonical in SECTION_ALIASES.items():
-        if cleaned.startswith(f"{alias} ") or cleaned.endswith(f" {alias}"):
-            return canonical, "uncertain"
+    # Never apply loose prefix/suffix substring matching to subsections (level >= 2)
+    if is_top_level:
+        for alias, canonical in SECTION_ALIASES.items():
+            if cleaned.startswith(f"{alias} ") or cleaned.endswith(f" {alias}"):
+                return canonical, "uncertain"
     return None, "uncertain"
 
 
-def _detect_heading_candidate(paragraph: dict[str, Any]) -> tuple[bool, int, str]:
-    """Return (is_heading, level, confidence) from Word style or deterministic heuristic."""
-    text = paragraph.get("text", "").strip()
+def _detect_heading_candidate(
+    paragraph: dict[str, Any],
+    *,
+    inside_section: bool = False,
+) -> tuple[bool, int, str, str | None]:
+    """Return (is_heading, level, confidence, inline_body_text) from Word style or hierarchy heuristic."""
+    text = (paragraph.get("text") or "").strip()
     if not text:
-        return False, 1, "low"
+        return False, 1, "low", None
+
+    style_lower = (paragraph.get("style") or "").strip().lower()
+
+    # Inline IEEE-style "Abstract— ..." or first paragraph with Abstract style
+    inline_abs = _INLINE_ABSTRACT_RE.match(text)
+    if inline_abs:
+        return True, 1, "high", inline_abs.group(1).strip()
 
     if paragraph.get("is_heading"):
         level = paragraph.get("heading_level")
-        return True, int(level) if isinstance(level, int) and level > 0 else 1, "high"
+        lvl_int = int(level) if isinstance(level, int) and level > 0 else 1
+        if _LETTER_SUBSECTION_RE.match(text) and lvl_int == 1:
+            lvl_int = 2
+        elif _DECIMAL_SUBSECTION_RE.match(text):
+            lvl_int = max(lvl_int, text.split()[0].rstrip(".").count(".") + 1)
+        return True, lvl_int, "high", None
+
+    if style_lower == "abstract" and not inside_section:
+        return True, 1, "high", text
 
     words = text.split()
-    if len(words) > 10 or len(text) > 90:
-        return False, 1, "low"
+    if len(words) > 12 or len(text) > 100:
+        return False, 1, "low", None
 
-    # Unstyled exact alias match (e.g. "Abstract", "References", "1. Introduction")
-    canonical, _status = _canonicalize_heading(text)
-    if canonical is not None and not text.endswith("."):
-        return True, 1, "medium"
+    # Lettered subsections like "A. Experimental Setup:" or "B . Requirement - Developer Matching Results :"
+    # Note: "I. Literature Review" is Roman numeral I (top-level) when it matches a known top-level section.
+    if _LETTER_SUBSECTION_RE.match(text) and not text.endswith("."):
+        if re.match(r"^I\s*\.\s+", text) and _canonicalize_heading(text, is_top_level=True)[1] == "detected":
+            return True, 1, "medium", None
+        return True, 2, "medium", None
 
-    # Numbered heading pattern like "1. Problem Formulation" or "2.1 Dataset"
-    if _NUMBER_PREFIX_RE.match(text) and not text.endswith(".") and words[-1][0].isalpha():
-        prefix_match = re.match(r"^(\d+(?:\.\d+)*)", text)
-        level = prefix_match.group(1).count(".") + 1 if prefix_match else 1
-        return True, level, "medium"
+    # Dotted decimal subsections like "2.1 Dataset" or "2.1.1 Preprocessing"
+    if _DECIMAL_SUBSECTION_RE.match(text) and not text.endswith("."):
+        lvl = text.split()[0].rstrip(".").count(".") + 1
+        return True, lvl, "medium", None
 
-    return False, 1, "low"
+    # Unstyled exact top-level alias match (e.g. "Abstract", "References", "1. Introduction")
+    canonical, status_c = _canonicalize_heading(text, is_top_level=True)
+    if canonical is not None and status_c == "detected" and not text.endswith("."):
+        return True, 1, "medium", None
+
+    # Top-level numbered heading (e.g. "1. Introduction" or "I. INTRODUCTION") when not a bare list item
+    if not inside_section and _NUMBERED_ITEM_RE.match(text) and not text.endswith(".") and words[-1][0].isalpha():
+        return True, 1, "medium", None
+
+    return False, 1, "low", None
 
 
 def analyze_structure_and_sections(
@@ -141,6 +200,7 @@ def analyze_structure_and_sections(
     Returns (structure_result, section_result, findings).
     """
     paragraphs: list[dict[str, Any]] = extracted_content.get("paragraphs", [])
+    tables: list[dict[str, Any]] = extracted_content.get("tables", [])
     findings: list[dict[str, Any]] = []
 
     detected_sections: list[dict[str, Any]] = []
@@ -150,22 +210,51 @@ def analyze_structure_and_sections(
     for para in paragraphs:
         p_idx = para.get("index", 0)
         text = (para.get("text") or "").strip()
-        is_heading, level, confidence = _detect_heading_candidate(para)
+        is_heading, level, confidence, inline_body = _detect_heading_candidate(
+            para,
+            inside_section=current_section is not None,
+        )
+
+        # Keep subsequent 'Abstract' style paragraphs inside the active abstract section
+        if (
+            current_section is not None
+            and current_section["canonical_type"] == "abstract"
+            and (para.get("style") or "").strip().lower() == "abstract"
+            and not _INLINE_ABSTRACT_RE.match(text)
+        ):
+            is_heading = False
 
         if is_heading:
-            canonical, extraction_status = _canonicalize_heading(text)
+            is_top_level = level == 1
+            canonical, extraction_status = _canonicalize_heading(
+                "Abstract" if inline_body is not None and text.lower().startswith("abstract") else text,
+                is_top_level=is_top_level,
+            )
             if current_section is not None:
                 current_section["end_paragraph_index"] = p_idx - 1
+            parent_id: str | None = None
+            if level > 1:
+                for prev in reversed(detected_sections):
+                    if prev["level"] < level:
+                        parent_id = prev["section_id"]
+                        break
+            initial_paras = (
+                [{"index": p_idx, "text": inline_body, "style": para.get("style")}]
+                if inline_body
+                else []
+            )
             current_section = {
                 "section_id": f"sec-{len(detected_sections) + 1}",
-                "heading_text": text,
+                "heading_text": "Abstract" if (inline_body is not None and text.lower().startswith("abstract")) else text,
                 "canonical_type": canonical or "other",
                 "level": level,
+                "is_top_level": is_top_level,
+                "parent_section_id": parent_id,
                 "confidence": confidence,
                 "extraction_status": extraction_status if canonical else "uncertain",
                 "start_paragraph_index": p_idx,
                 "end_paragraph_index": p_idx,
-                "paragraphs": [],
+                "paragraphs": initial_paras,
             }
             detected_sections.append(current_section)
         else:
@@ -176,9 +265,11 @@ def analyze_structure_and_sections(
                 current_section["end_paragraph_index"] = p_idx
                 current_section["paragraphs"].append(para)
 
-    # Module A: Expected sections, duplicates, order anomalies
+    # Module A: Expected sections, top-level duplicates, top-level order anomalies
     seen_top_level: dict[str, list[dict[str, Any]]] = {}
     for sec in detected_sections:
+        if not sec["is_top_level"]:
+            continue
         ctype = sec["canonical_type"]
         if ctype != "other":
             seen_top_level.setdefault(ctype, []).append(sec)
@@ -186,7 +277,15 @@ def analyze_structure_and_sections(
     expected_status: dict[str, str] = {}
     missing_core: list[str] = []
     for req in expected_sections:
-        matches = seen_top_level.get(req, [])
+        matches = list(seen_top_level.get(req, []))
+        if req in ("results", "discussion") and "results_and_discussion" in seen_top_level:
+            matches.extend(seen_top_level["results_and_discussion"])
+        if req == "methodology" and not matches and "system_design" in seen_top_level:
+            matches.extend(seen_top_level["system_design"])
+        if req == "results" and not matches:
+            for sub in detected_sections:
+                if sub["canonical_type"] in ("results", "results_and_discussion"):
+                    matches.append(sub)
         if not matches:
             expected_status[req] = "potentially_missing"
             missing_core.append(req)
@@ -196,7 +295,11 @@ def analyze_structure_and_sections(
             expected_status[req] = "detected"
 
     for opt in OPTIONAL_SECTIONS:
-        matches = seen_top_level.get(opt, [])
+        matches = list(seen_top_level.get(opt, []))
+        if opt == "related_work" and "background" in seen_top_level:
+            matches.extend(seen_top_level["background"])
+        if opt == "discussion" and "results_and_discussion" in seen_top_level:
+            matches.extend(seen_top_level["results_and_discussion"])
         if not matches:
             expected_status[opt] = "not_detected"
         elif all(m["extraction_status"] == "uncertain" for m in matches):
@@ -214,9 +317,11 @@ def analyze_structure_and_sections(
     last_rank = -1
     last_name = ""
     for sec in detected_sections:
+        if not sec["is_top_level"]:
+            continue
         ctype = sec["canonical_type"]
-        if ctype in CANONICAL_ORDER:
-            rank = CANONICAL_ORDER.index(ctype)
+        if ctype in CANONICAL_ORDER_RANKS:
+            rank = CANONICAL_ORDER_RANKS[ctype]
             if rank < last_rank:
                 order_anomalies.append(
                     {
@@ -224,7 +329,7 @@ def analyze_structure_and_sections(
                         "heading_text": sec["heading_text"],
                         "canonical_type": ctype,
                         "previous_section": last_name,
-                        "reason": f"'{ctype}' appears after '{last_name}', which differs from typical academic ordering.",
+                        "reason": f"Top-level section '{ctype}' appears after '{last_name}', which differs from typical academic ordering.",
                     }
                 )
             else:
@@ -338,16 +443,34 @@ def analyze_structure_and_sections(
 
     prev_level = 0
     seen_references = False
+    parent_ids_with_children = {
+        s["parent_section_id"] for s in detected_sections if s.get("parent_section_id")
+    }
+    tables_by_section: dict[str, int] = {}
+    for tbl in tables:
+        sec_name = (tbl.get("section") or "").strip()
+        if sec_name:
+            tables_by_section[sec_name] = tables_by_section.get(sec_name, 0) + 1
+
     for sec in detected_sections:
         sec_paras = [p for p in sec["paragraphs"] if (p.get("text") or "").strip()]
         full_text = " ".join((p.get("text") or "").strip() for p in sec_paras)
         p_count = len(sec_paras)
         w_count = count_words(full_text)
-        is_empty = p_count == 0 or w_count == 0
+        has_subsections = sec["section_id"] in parent_ids_with_children
+        sec_tables = tables_by_section.get(sec["heading_text"].strip(), 0)
+        has_non_text_content = sec_tables > 0 or any(
+            re.search(r"^(?:Figure|Fig\.?|Table|Tab\.?)\s+\d", (p.get("text") or "").strip(), re.I)
+            or "=" in (p.get("text") or "")
+            for p in sec_paras
+        )
+        is_empty = (p_count == 0 or w_count == 0) and not has_subsections and not has_non_text_content
         is_short = (
             not is_empty
+            and sec["is_top_level"]
+            and not has_subsections
             and w_count < 25
-            and sec["canonical_type"] not in ("references", "acknowledgements")
+            and sec["canonical_type"] not in ("abstract", "references", "acknowledgements")
         )
 
         if is_empty and sec["canonical_type"] != "references":

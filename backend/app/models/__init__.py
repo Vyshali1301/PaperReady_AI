@@ -35,6 +35,7 @@ from app.models.conference import (
 )
 from app.models.document_analysis import AnalysisStatus, DocumentAnalysis
 from app.models.location_anchor import AnchorMatchMethod, DocumentLocationAnchor
+from app.models.reference_verification import ReferenceVerification
 from app.models.research_document import (
     ExtractionStatus,
     ProcessingStatus,
@@ -69,6 +70,7 @@ __all__ = [
     "ReadinessAssessment",
     "ReadinessCategory",
     "Recommendation",
+    "ReferenceVerification",
     "ResearchDocument",
     "SourceFetchStatus",
     "VerificationStatus",

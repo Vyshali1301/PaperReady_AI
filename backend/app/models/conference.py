@@ -99,6 +99,7 @@ class ConferenceEdition(Base):
     edition_label: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     official_url: Mapped[str] = mapped_column(String(1024), nullable=False)
     location: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    requirements_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)

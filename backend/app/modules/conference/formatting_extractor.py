@@ -19,6 +19,30 @@ _FONT_FAMILY_RE = re.compile(r"\b(Times\s+New\s+Roman|Arial|Helvetica|Computer\s
 _FONT_SIZE_RE = re.compile(r"\b(\d{1,2}(?:\.\d+)?)\s*(?:pt|point)\s+(?:font|type|size)?\b", re.I)
 _COLUMN_RE = re.compile(r"\b(two[\s-]+column|double[\s-]+column|single[\s-]+column|one[\s-]+column)\b", re.I)
 _ABSTRACT_WORDS_RE = re.compile(r"\babstract\b[^.]{0,60}?\b(\d{2,4})\s+words\b", re.I)
+_PAPER_WORD_LIMIT_RE = re.compile(
+    r"\b(?:full\s+paper|manuscript|submission|paper)?\s*(?:word\s+limit|maximum\s+of|up\s+to|no\s+more\s+than|at\s+most)\s+(\d{3,5}(?:,\d{3})?)\s+words\b",
+    re.I,
+)
+_LINE_SPACING_RE = re.compile(
+    r"\b(single[\s-]+spaced?|double[\s-]+spaced?|1\.5[\s-]+(?:line[\s-]+)?spac(?:ed|ing)|(?:line\s+spacing\s+(?:of\s+)?)(\d+(?:\.\d+)?))\b",
+    re.I,
+)
+_MARGIN_RE = re.compile(
+    r"\b(\d+(?:\.\d+)?)\s*[-–\s]*(inch(?:es)?|in|cm|mm)\s+(?:all[\s-]+around\s+)?margins?\b|\bmargins?\s+(?:of\s+)?(\d+(?:\.\d+)?)\s*(inch(?:es)?|in|cm|mm)\b",
+    re.I,
+)
+_CITATION_STYLE_RE = re.compile(
+    r"\b(IEEE\s+(?:citation|reference)\s+style|APA\s+(?:style|format)|numbered\s+citations?|author[\s-]+year\s+citations?|Harvard\s+style|Vancouver\s+style|Chicago\s+style)\b",
+    re.I,
+)
+_REQUIRED_SECTIONS_LIST_RE = re.compile(
+    r"\b(?:required\s+sections?|must\s+include(?:\s+the\s+following)?\s+sections?|sections?\s+required)\s*[:\-]?\s*([^.;\n]{5,240})",
+    re.I,
+)
+_KEYWORDS_REQ_RE = re.compile(
+    r"\b(?:(\d{1,2})(?:\s*[-–to]+\s*(\d{1,2}))?\s+)?(keywords?|index\s+terms)\b[^.]{0,60}\b(required|must|include|provide|maximum|minimum|at\s+least)\b",
+    re.I,
+)
 _FILE_FORMAT_RE = re.compile(r"\b(PDF|DOCX|Microsoft\s+Word|LaTeX)\b", re.I)
 _TEMPLATE_STYLE_RE = re.compile(r"\b(IEEE|ACM|Springer\s+LNCS|LNCS|NeurIPS|ICML|ACL|APA)\b", re.I)
 
@@ -95,14 +119,97 @@ def extract_formatting_from_page(
         if aw:
             _add("abstract_word_limit", {"max_words": int(aw.group(1))}, unit="words")
 
+        pw = _PAPER_WORD_LIMIT_RE.search(block)
+        if pw and "abstract" not in block[: pw.start()].lower()[-30:]:
+            max_w = int(pw.group(1).replace(",", ""))
+            if max_w >= 500:
+                _add("paper_word_limit", {"max_words": max_w}, unit="words")
+
+        ls = _LINE_SPACING_RE.search(block)
+        if ls:
+            raw_ls = ls.group(1).lower()
+            if "single" in raw_ls:
+                spacing_val: float | str = 1.0
+            elif "double" in raw_ls:
+                spacing_val = 2.0
+            elif "1.5" in raw_ls:
+                spacing_val = 1.5
+            elif ls.group(2):
+                spacing_val = float(ls.group(2))
+            else:
+                spacing_val = raw_ls
+            _add("line_spacing", {"line_spacing": spacing_val})
+
+        mg = _MARGIN_RE.search(block)
+        if mg:
+            val_str = mg.group(1) or mg.group(3)
+            unit_str = (mg.group(2) or mg.group(4) or "in").lower()
+            unit_norm = "in" if unit_str.startswith("in") else unit_str
+            _add("page_margins", {"margin": float(val_str), "unit": unit_norm}, unit=unit_norm)
+
+        cs = _CITATION_STYLE_RE.search(block)
+        if cs:
+            _add("citation_style", {"citation_style": cs.group(1).strip()})
+
+        rs = _REQUIRED_SECTIONS_LIST_RE.search(block)
+        if rs:
+            raw_sec_list = rs.group(1)
+            known_sections = [
+                sec
+                for sec in ("abstract", "introduction", "related work", "methodology", "methods", "results", "discussion", "conclusion", "references")
+                if sec in raw_sec_list.lower()
+            ]
+            if known_sections:
+                _add("required_sections", {"sections": known_sections})
+
+        if any(k in block.lower() for k in ("figure", "table")) and any(
+            k in block.lower() for k in ("caption", "dpi", "resolution", "centered", "above", "below", "numbered")
+        ):
+            _add("figure_table_requirements", {"instruction": block[:300]})
+
+        if any(k in block.lower() for k in ("author", "affiliation", "orcid")) and any(
+            k in block.lower() for k in ("format", "center", "below title", "include", "omit", "must")
+        ):
+            _add("author_affiliation_formatting", {"instruction": block[:300]})
+
+        kw = _KEYWORDS_REQ_RE.search(block)
+        if kw:
+            kw_norm: dict[str, Any] = {"required": True}
+            if kw.group(1):
+                kw_norm["min_keywords"] = int(kw.group(1))
+            if kw.group(2):
+                kw_norm["max_keywords"] = int(kw.group(2))
+            _add("keywords_requirements", kw_norm)
+
         if any(k in block.lower() for k in ("submit", "upload", "format", "manuscript")):
             fmts = sorted({m.group(1) for m in _FILE_FORMAT_RE.finditer(block)})
             if fmts:
                 _add("accepted_file_formats", {"formats": fmts})
 
-        if any(k in block.lower() for k in ("template", "style", "formatting", "reference", "citation")):
+        if any(k in block.lower() for k in ("template", "style", "formatting", "reference", "citation")) and not any(
+            sk in block.lower() for sk in ("slide template", "powerpoint", "16:9", "pptx", "keynote")
+        ):
             tmpl = sorted({m.group(1) for m in _TEMPLATE_STYLE_RE.finditer(block)})
             if tmpl:
                 _add("template_or_style", {"templates": tmpl})
+
+    for tmpl_url, tmpl_label in getattr(page, "template_links", ()) or ():
+        candidates.append(
+            {
+                "category": "formatting",
+                "requirement_key": "official_template_url",
+                "raw_text": f"Official template link ({tmpl_label}): {tmpl_url}",
+                "normalized_value": {"url": tmpl_url, "label": tmpl_label},
+                "unit": None,
+                "conditions": None,
+                "verification_status": "VERIFIED",
+                "source_url": page.url,
+                "source_page_title": page.page_title,
+                "retrieved_at": retrieved_at,
+                "supporting_excerpt": f"{tmpl_label} -> {tmpl_url}"[:500],
+                "extraction_method": "html_template_link_discovery",
+                "notes": "Discovered downloadable template/style link on conference page.",
+            }
+        )
 
     return candidates

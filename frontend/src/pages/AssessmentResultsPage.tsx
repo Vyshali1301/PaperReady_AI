@@ -124,6 +124,30 @@ export function AssessmentResultsPage() {
             </div>
           </div>
 
+          {(() => {
+            const allFindings = data?.findings ?? [];
+            const advisoryWarnings = allFindings.filter(
+              (f) =>
+                f.status === "WARNING" &&
+                f.category === "formatting_baseline" &&
+                ["IEEE_DEFAULT", "IEEE_PROVISIONAL"].includes(
+                  String((f.comparison_details as Record<string, unknown> | null)?.selection_mode ?? ""),
+                ),
+            ).length;
+            const totalWarnings = allFindings.filter((f) => f.status === "WARNING").length;
+            if (advisoryWarnings === 0) return null;
+            return (
+              <div className="mt-3 rounded border border-[#E4DDD3] bg-[#F5F1EB] px-3 py-2 text-xs text-[#526275]">
+                <strong className="text-[#293B50]">Reconciled Detailed Findings:</strong>{" "}
+                {readiness.warning_count} primary conference/manuscript warning(s) +{" "}
+                {advisoryWarnings} default formatting advisory warning(s) ={" "}
+                <strong className="text-[#92400E]">{totalWarnings} total WARNING finding(s)</strong>{" "}
+                below. Default IEEE formatting advisories are excluded from the primary readiness
+                count because no conference-mandated format was confirmed.
+              </div>
+            );
+          })()}
+
           {readiness.limitations && readiness.limitations.length > 0 ? (
             <div className="mt-4 rounded border border-[#E4DDD3] bg-[#F5F1EB] p-3 text-xs text-[#526275]">
               <p className="font-semibold text-[#293B50]">Documented Limitations</p>

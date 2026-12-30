@@ -38,6 +38,7 @@ class ConferenceEditionResponse(BaseModel):
     edition_label: str
     official_url: str
     location: str | None = None
+    requirements_confirmed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -145,6 +146,7 @@ class ConferenceExtractionRunResponse(BaseModel):
 class ConferenceSummaryResponse(BaseModel):
     conference: dict[str, Any]
     edition: dict[str, Any]
+    formatting_standard: dict[str, Any] | None = None
     latest_extraction: dict[str, Any] | None = None
     important_dates: list[dict[str, Any]]
     formatting_rules: list[dict[str, Any]]
@@ -152,3 +154,21 @@ class ConferenceSummaryResponse(BaseModel):
     expired_items: list[dict[str, Any]]
     uncertain_or_conflicting: list[dict[str, Any]]
     sources: list[dict[str, Any]]
+
+
+class ConferenceAnalyzeUrlRequest(BaseModel):
+    official_url: str = Field(min_length=8, max_length=1024)
+    name: str | None = Field(default=None, max_length=255)
+    acronym: str | None = Field(default=None, max_length=64)
+    year: int | None = Field(default=None, ge=1950, le=2100)
+    edition_label: str = Field(default="", max_length=128)
+    additional_urls: list[str] = Field(default_factory=list)
+
+
+class ConferenceAnalyzeUrlResponse(BaseModel):
+    conference: ConferenceResponse
+    edition: ConferenceEditionResponse
+    extraction_run: ConferenceExtractionRunResponse
+    summary: ConferenceSummaryResponse
+    website_accessible: bool
+    access_error: str | None = None

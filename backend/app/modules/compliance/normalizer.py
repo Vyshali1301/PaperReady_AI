@@ -2,15 +2,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 UNSUPPORTED_FORMATTING_KEYS = {
-    "max_page_count",
-    "min_page_count",
-    "page_limit",
-    "page_count_range",
-    "paper_size",
-    "font_family",
-    "font_size",
-    "column_layout",
     "template_or_style",
+    "official_template_url",
+    "figure_table_requirements",
+    "author_affiliation_formatting",
 }
 
 NON_MANUSCRIPT_KEYS = {
@@ -21,9 +16,23 @@ NON_MANUSCRIPT_KEYS = {
 
 SUPPORTED_COMPLIANCE_KEYS = {
     "abstract_word_limit",
+    "paper_word_limit",
     "accepted_file_formats",
     "review_anonymity_policy",
     "anonymization_instruction",
+    "max_page_count",
+    "min_page_count",
+    "page_limit",
+    "page_count_range",
+    "paper_size",
+    "font_family",
+    "font_size",
+    "column_layout",
+    "line_spacing",
+    "page_margins",
+    "citation_style",
+    "required_sections",
+    "keywords_requirements",
 }
 
 
@@ -95,10 +104,30 @@ def normalize_conference_requirement(req: Any) -> NormalizedRequirement:
             evaluable = True
         else:
             unsupported_reason = f"Anonymization requirement is '{v_status}'."
+    elif req_key in (
+        "paper_word_limit",
+        "max_page_count",
+        "min_page_count",
+        "page_limit",
+        "page_count_range",
+        "paper_size",
+        "font_family",
+        "font_size",
+        "column_layout",
+        "line_spacing",
+        "page_margins",
+        "citation_style",
+        "required_sections",
+        "keywords_requirements",
+    ):
+        comparison_op = "formatting_match"
+        if v_status == "VERIFIED" and isinstance(norm_val, dict):
+            evaluable = True
+        else:
+            unsupported_reason = f"Formatting requirement '{req_key}' is '{v_status}' or lacks structured values."
     elif req_key in UNSUPPORTED_FORMATTING_KEYS:
         unsupported_reason = (
-            "Phase 2–3 formatting/layout extraction is not implemented; "
-            "exact page counts, fonts, paper sizes, and templates cannot be verified from DOCX XML alone."
+            f"Requirement '{req_key}' is reference/layout guidance that requires visual inspection or manual verification."
         )
     elif req_key in NON_MANUSCRIPT_KEYS:
         unsupported_reason = (

@@ -101,6 +101,40 @@ export function ReportPage() {
                 <ReadinessBadge category={String(readiness.overall_category ?? "UNKNOWN")} />
               </div>
               <p className="mt-2 text-sm text-[#526275]">{String(readiness.explanation ?? "")}</p>
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#E4DDD3] pt-3 text-xs sm:grid-cols-5">
+                <div>
+                  <span className="text-[#526275]">PASS:</span>{" "}
+                  <strong className="text-[#1E4D3B]">{String(readiness.pass_count ?? 0)}</strong>
+                </div>
+                <div>
+                  <span className="text-[#526275]">ISSUE:</span>{" "}
+                  <strong className="text-[#991B1B]">{String(readiness.issue_count ?? 0)}</strong>
+                </div>
+                <div>
+                  <span className="text-[#526275]">WARNING:</span>{" "}
+                  <strong className="text-[#92400E]">{String(readiness.warning_count ?? 0)}</strong>
+                </div>
+                <div>
+                  <span className="text-[#526275]">UNKNOWN:</span>{" "}
+                  <strong className="text-[#4B325E]">{String(readiness.unknown_count ?? 0)}</strong>
+                </div>
+                <div>
+                  <span className="text-[#526275]">N/A:</span>{" "}
+                  <strong className="text-[#293B50]">{String(readiness.not_applicable_count ?? 0)}</strong>
+                </div>
+              </div>
+              {(() => {
+                const bd = (readiness as Record<string, unknown>).breakdown as Record<string, number> | undefined;
+                if (!bd || !bd.advisory_warnings) return null;
+                return (
+                  <p className="mt-2 text-xs text-[#526275]">
+                    <strong>Detailed Warning Breakdown:</strong> {bd.conference_warnings ?? 0} conference +{" "}
+                    {bd.intrinsic_warnings ?? 0} manuscript-quality + {bd.advisory_warnings} default
+                    formatting advisory = <strong>{bd.total_detailed_warnings} total WARNING findings</strong>{" "}
+                    (default formatting advisories are tracked separately from confirmed conference issues).
+                  </p>
+                );
+              })()}
             </section>
           ) : null}
 
@@ -132,6 +166,35 @@ export function ReportPage() {
               </div>
             ))}
           </section>
+
+          {r.formatting_standard ? (
+            <section className="print-break-avoid rounded-md border border-[#BFD0E8] bg-[#EFF4FA] p-4 text-xs text-[#233B59]">
+              <h2 className="font-serif text-base font-semibold text-[#293B50]">
+                Selected Formatting Standard
+              </h2>
+              <p className="mt-1">
+                Standard: <strong>{String(r.formatting_standard.formatting_standard ?? "IEEE")}</strong>{" "}
+                ({String(r.formatting_standard.selection_mode ?? "DEFAULT")})
+                {r.formatting_standard.is_provisional ? " — Provisional baseline" : ""}
+              </p>
+            </section>
+          ) : null}
+
+          {r.reference_verification_summary ? (
+            <section className="print-break-avoid rounded-md border border-[#E4DDD3] bg-[#FCFBF8] p-4">
+              <h2 className="font-serif text-base font-semibold text-[#293B50]">
+                Scholarly Reference Verification Summary
+              </h2>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4 lg:grid-cols-7">
+                {Object.entries(r.reference_verification_summary).map(([k, v]) => (
+                  <div key={k} className="rounded border border-[#E4DDD3] bg-white px-2.5 py-1.5">
+                    <p className="text-[10px] text-[#526275]">{k}</p>
+                    <p className="font-semibold text-[#293B50]">{String(v)}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           {r.limitations.length > 0 ? (
             <section className="print-break-avoid rounded-md border border-[#E4DDD3] bg-[#FCFBF8] p-4">
